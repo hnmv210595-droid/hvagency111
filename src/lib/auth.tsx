@@ -50,6 +50,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       json: { username, password },
     });
     setUser(data.user);
+    // /api/me trả thêm income_type / biz_role cho menu Kinh doanh & Hoa hồng
+    try {
+      const me = await api<{ user: SessionUser }>('/api/me');
+      setUser(me.user);
+    } catch {
+      /* giữ user từ phản hồi đăng nhập */
+    }
   }, []);
 
   const logout = useCallback(async () => {

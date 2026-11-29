@@ -22,6 +22,23 @@
   --color-danger: #b42318;
   --color-warning: #b54708;
   --color-success: #027a48;
+  /* TWO DIGITAL — module Kinh doanh & Hoa hồng (gold / onyx / silver) */
+  --color-gold-50: #fbf7ea;
+  --color-gold-100: #f5ebc8;
+  --color-gold-200: #ebd68f;
+  --color-gold-300: #dfbe57;
+  --color-gold-400: #d4a933;
+  --color-gold-500: #c19322;
+  --color-gold-600: #a2741b;
+  --color-gold-700: #7f5719;
+  --color-gold-800: #66461a;
+  --color-gold-900: #4a3315;
+  --color-onyx-700: #2b2b2e;
+  --color-onyx-800: #1f1f22;
+  --color-onyx-900: #141416;
+  --color-silver-100: #eceef1;
+  --color-silver-200: #d9dde3;
+  --color-silver-400: #a5acb7;
 }
 
 html,
