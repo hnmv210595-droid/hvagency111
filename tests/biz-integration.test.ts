@@ -421,3 +421,45 @@ describe('Existing payroll unchanged for SALARY employees', () => {
     expect((await call(staffSalary, 'GET', '/api/payroll/my-summary')).status).toBe(200);
   });
 });
+
+describe('Website review fixes', () => {
+  it('login rate-limit window uses local time (old failures no longer lock the account)', async () => {
+    const old = nowInTimezone('Asia/Ho_Chi_Minh', new Date(Date.now() - 20 * 60 * 1000));
+    for (let i = 0; i < 10; i++) {
+      await d1
+        .prepare(`INSERT INTO login_attempts (id, username, ip, success, created_at) VALUES (?, 'rl_user', ?, 0, ?)`)
+        .bind(randomId(), COMPANY_IP, old)
+        .run();
+    }
+    const res = await call(null, 'POST', '/api/auth/login', { username: 'rl_user', password: 'wrong-pass' });
+    expect(res.status).not.toBe(429);
+    const recent = nowInTimezone();
+    for (let i = 0; i < 10; i++) {
+      await d1
+        .prepare(`INSERT INTO login_attempts (id, username, ip, success, created_at) VALUES (?, 'rl_user', ?, 0, ?)`)
+        .bind(randomId(), COMPANY_IP, recent)
+        .run();
+    }
+    expect((await call(null, 'POST', '/api/auth/login', { username: 'rl_user', password: 'wrong-pass' })).status).toBe(429);
+  });
+
+  it('editing an employee with a duplicate username returns 409 and changes nothing', async () => {
+    const a = await createEmployee('DUPA1');
+    await createEmployee('DUPB1');
+    const res = await call(admin, 'PUT', `/api/employees/${a}`, {
+      employee_code: 'DUPA1',
+      name: 'Changed name',
+      username: 'dupb1',
+      base_salary: 0,
+      commission_rate: 0,
+    });
+    expect(res.status).toBe(409);
+    const row = await d1.prepare('SELECT name, username FROM employees WHERE id = ?').bind(a).first<Json>();
+    expect(row).toMatchObject({ name: 'NV DUPA1', username: 'dupa1' });
+  });
+
+  it('payroll lock-period / calculate with an invalid month returns 400, not 500', async () => {
+    expect((await call(admin, 'POST', '/api/payroll/lock-period', { year: 2026, month: 13 })).status).toBe(400);
+    expect((await call(admin, 'POST', '/api/payroll/calculate', { year: 2026, month: 0 })).status).toBe(400);
+  });
+});

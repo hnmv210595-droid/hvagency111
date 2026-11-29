@@ -382,7 +382,13 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
     return jsonError('Invalid input', 400, e);
   }
 
-  const { year, month } = parseYearMonth(body.year, body.month);
+  let year: number;
+  let month: number;
+  try {
+    ({ year, month } = parseYearMonth(body.year, body.month));
+  } catch {
+    return jsonError('Invalid year or month', 400);
+  }
   const settings = await getSettings(c.env.DB, c.env.COMPANY_IP);
   const preview = body.preview === true;
 
@@ -583,7 +589,13 @@ payrollRoutes.post('/lock-period', requireRole('ADMIN'), async (c) => {
   } catch {
     return jsonError('Invalid input', 400);
   }
-  const { year, month } = parseYearMonth(body.year, body.month);
+  let year: number;
+  let month: number;
+  try {
+    ({ year, month } = parseYearMonth(body.year, body.month));
+  } catch {
+    return jsonError('Invalid year or month', 400);
+  }
   const now = nowInTimezone();
   await c.env.DB.prepare(
     `UPDATE payrolls SET status = 'LOCKED', locked_at = ?, locked_by = ?, updated_at = ?

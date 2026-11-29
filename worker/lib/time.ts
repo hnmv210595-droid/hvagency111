@@ -1,7 +1,7 @@
 const TZ = 'Asia/Ho_Chi_Minh';
 
 /** Current datetime string in Asia/Ho_Chi_Minh as ISO-like local: YYYY-MM-DDTHH:mm:ss */
-export function nowInTimezone(timezone = TZ): string {
+export function nowInTimezone(timezone = TZ, at: Date = new Date()): string {
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
     year: 'numeric',
@@ -12,7 +12,7 @@ export function nowInTimezone(timezone = TZ): string {
     second: '2-digit',
     hour12: false,
   });
-  const parts = formatter.formatToParts(new Date());
+  const parts = formatter.formatToParts(at);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;
 }
