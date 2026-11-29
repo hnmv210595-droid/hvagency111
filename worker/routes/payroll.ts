@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { PayrollCalculationService } from '../../shared/PayrollCalculationService';
+import { calculateIncome } from '../../shared/CommissionCalculationService';
+import { periodFromYearMonth } from '../../shared/biz';
 import type { Env, Variables } from '../env';
 import { writeAuditLog, jsonError } from '../lib/audit';
 import { randomId } from '../lib/crypto';
@@ -109,21 +111,77 @@ const calcSchema = z.object({
   preview: z.boolean().optional(),
 });
 
+type IncomeType = 'SALARY' | 'SALARY_COMMISSION' | 'COMMISSION_ONLY' | 'CUSTOM';
+
+interface PayrollEmployee {
+  id: string;
+  base_salary: number;
+  commission_rate: number;
+  insurance_rate: number;
+  insurance_base: number;
+  name: string;
+  employee_code: string;
+  income_type?: IncomeType | null;
+  allowance?: number | null;
+}
+
+const PAYROLL_EMPLOYEE_COLUMNS =
+  'id, name, employee_code, base_salary, commission_rate, insurance_rate, insurance_base, income_type, allowance';
+
+/**
+ * Sales-module components for the payroll of (employee, period):
+ *  - commission + KPI from the LOCKED/PAID monthly commission (đã chốt kỳ) only
+ *  - approved commission adjustments whose reconciliation period is this period
+ *  - payroll items (phụ cấp, thưởng khác, tạm ứng, khấu trừ)
+ * Ads budget is never read here: it is not income.
+ */
+async function loadIncomeExtras(db: D1Database, employeeId: string, period: string) {
+  const [mc, adj, items] = await db.batch([
+    db
+      .prepare(
+        `SELECT id, commission_amount, kpi_bonus FROM monthly_commissions
+         WHERE employee_id = ? AND period = ? AND status IN ('LOCKED', 'PAID')`,
+      )
+      .bind(employeeId, period),
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(amount), 0) AS total FROM commission_adjustments
+         WHERE employee_id = ? AND period = ? AND status = 'APPROVED'`,
+      )
+      .bind(employeeId, period),
+    db
+      .prepare(
+        `SELECT item_type, COALESCE(SUM(amount), 0) AS total FROM payroll_items
+         WHERE employee_id = ? AND period = ? GROUP BY item_type`,
+      )
+      .bind(employeeId, period),
+  ]);
+  const commission = (mc!.results?.[0] ?? null) as
+    | { id: string; commission_amount: number; kpi_bonus: number }
+    | null;
+  const byType = new Map(
+    ((items!.results ?? []) as Array<{ item_type: string; total: number }>).map((r) => [r.item_type, r.total]),
+  );
+  return {
+    monthlyCommissionId: commission?.id ?? null,
+    salesCommission: commission?.commission_amount ?? 0,
+    kpiBonus: commission?.kpi_bonus ?? 0,
+    commissionAdjustment: Number((adj!.results?.[0] as { total: number } | undefined)?.total ?? 0),
+    allowanceItems: byType.get('ALLOWANCE') ?? 0,
+    otherBonus: byType.get('OTHER_BONUS') ?? 0,
+    advancePayment: byType.get('ADVANCE') ?? 0,
+    deductionItems: byType.get('DEDUCTION') ?? 0,
+  };
+}
+
 async function buildPayrollForEmployee(
   db: D1Database,
-  employee: {
-    id: string;
-    base_salary: number;
-    commission_rate: number;
-    insurance_rate: number;
-    insurance_base: number;
-    name: string;
-    employee_code: string;
-  },
+  employee: PayrollEmployee,
   year: number,
   month: number,
   standardWorkDays: number,
   otherDeductions: number,
+  overrides?: { salesCommission?: number; kpiBonus?: number },
 ) {
   const range = monthDateRange(year, month);
   const counts = await db
@@ -163,6 +221,31 @@ async function buildPayrollForEmployee(
     otherDeductions,
   });
 
+  const incomeType: IncomeType = employee.income_type ?? 'SALARY';
+  const extras = await loadIncomeExtras(db, employee.id, periodFromYearMonth(year, month));
+  const income = calculateIncome({
+    incomeType,
+    baseSalaryPaid: result.baseSalaryPaid,
+    legacyCommission: result.commission,
+    socialInsurance: result.socialInsurance,
+    otherDeductions: result.otherDeductions + extras.deductionItems,
+    allowance: (employee.allowance ?? 0) + extras.allowanceItems,
+    salesCommission: overrides?.salesCommission ?? extras.salesCommission,
+    kpiBonus: overrides?.kpiBonus ?? extras.kpiBonus,
+    otherBonus: extras.otherBonus,
+    commissionAdjustment: extras.commissionAdjustment,
+    advancePayment: extras.advancePayment,
+  });
+
+  // SALARY: keep the legacy rounded totals bit-for-bit; only add explicit extras on top.
+  const isSalary = incomeType === 'SALARY';
+  const grossIncome = isSalary
+    ? result.grossIncome + income.allowance + income.otherBonus
+    : income.grossIncome;
+  const netSalary = isSalary
+    ? result.netSalary + income.allowance + income.otherBonus - extras.deductionItems - income.advancePayment
+    : income.netSalary;
+
   return {
     employee_id: employee.id,
     employee_name: employee.name,
@@ -172,6 +255,57 @@ async function buildPayrollForEmployee(
     base_salary: employee.base_salary,
     standard_work_days: standardWorkDays,
     ...result,
+    baseSalaryPaid: income.baseSalaryPaid,
+    commission: income.legacyCommission,
+    grossIncome,
+    otherDeductions: income.otherDeductions,
+    netSalary,
+    incomeType,
+    allowance: income.allowance,
+    salesCommission: income.salesCommission,
+    kpiBonus: income.kpiBonus,
+    otherBonus: income.otherBonus,
+    commissionAdjustment: income.commissionAdjustment,
+    advancePayment: income.advancePayment,
+    monthlyCommissionId: extras.monthlyCommissionId,
+  };
+}
+
+/** Live income estimate for the sales dashboard (not persisted). */
+export async function estimateIncome(
+  db: D1Database,
+  employeeId: string,
+  period: string,
+  overrides: { salesCommission: number; kpiBonus: number },
+) {
+  const settings = await getSettings(db);
+  const emp = await db
+    .prepare(`SELECT ${PAYROLL_EMPLOYEE_COLUMNS} FROM employees WHERE id = ?`)
+    .bind(employeeId)
+    .first<PayrollEmployee>();
+  if (!emp) return null;
+  const row = await buildPayrollForEmployee(
+    db,
+    emp,
+    Number(period.slice(0, 4)),
+    Number(period.slice(5, 7)),
+    settings.standard_work_days,
+    0,
+    overrides,
+  );
+  return {
+    income_type: row.incomeType,
+    base_salary_paid: row.baseSalaryPaid,
+    allowance: row.allowance,
+    sales_commission: row.salesCommission,
+    kpi_bonus: row.kpiBonus,
+    other_bonus: row.otherBonus,
+    commission_adjustment: row.commissionAdjustment,
+    gross_income: row.grossIncome,
+    social_insurance: row.socialInsurance,
+    other_deductions: row.otherDeductions,
+    advance_payment: row.advancePayment,
+    net_income: row.netSalary,
   };
 }
 
@@ -185,19 +319,10 @@ payrollRoutes.get('/my-summary', requireRole('EMPLOYEE'), async (c) => {
   const previous = previousYearMonth(current.year, current.month);
 
   const emp = await c.env.DB.prepare(
-    `SELECT id, name, employee_code, base_salary, commission_rate, insurance_rate, insurance_base
-     FROM employees WHERE id = ?`,
+    `SELECT ${PAYROLL_EMPLOYEE_COLUMNS} FROM employees WHERE id = ?`,
   )
     .bind(user.employee_id)
-    .first<{
-      id: string;
-      name: string;
-      employee_code: string;
-      base_salary: number;
-      commission_rate: number;
-      insurance_rate: number;
-      insurance_base: number;
-    }>();
+    .first<PayrollEmployee>();
 
   if (!emp) return jsonError('Employee not found', 404);
 
@@ -261,7 +386,7 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
   const settings = await getSettings(c.env.DB, c.env.COMPANY_IP);
   const preview = body.preview === true;
 
-  let employeesQuery = `SELECT id, name, employee_code, base_salary, commission_rate, insurance_rate, insurance_base
+  let employeesQuery = `SELECT ${PAYROLL_EMPLOYEE_COLUMNS}
      FROM employees WHERE status = 'ACTIVE'`;
   const binds: unknown[] = [];
   if (body.employee_ids?.length) {
@@ -271,15 +396,7 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
 
   const { results: employees } = await c.env.DB.prepare(employeesQuery)
     .bind(...binds)
-    .all<{
-      id: string;
-      name: string;
-      employee_code: string;
-      base_salary: number;
-      commission_rate: number;
-      insurance_rate: number;
-      insurance_base: number;
-    }>();
+    .all<PayrollEmployee>();
 
   const calculated = [];
   for (const emp of employees ?? []) {
@@ -313,8 +430,11 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
            present_days, paid_leave_days, unpaid_leave_days, absent_days, paid_days,
            base_salary_paid, revenue, commission_rate, commission, gross_income,
            insurance_base, insurance_rate, social_insurance, other_deductions, net_salary,
-           status, calculated_at, locked_at, locked_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CALCULATED', ?, NULL, NULL, ?, ?)
+           status, calculated_at, locked_at, locked_by, created_at, updated_at,
+           income_type, allowance, sales_commission, kpi_bonus, other_bonus, commission_adjustment,
+           advance_payment, monthly_commission_id
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CALCULATED', ?, NULL, NULL, ?, ?,
+           ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(employee_id, year, month) DO UPDATE SET
            base_salary = excluded.base_salary,
            standard_work_days = excluded.standard_work_days,
@@ -333,6 +453,14 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
            social_insurance = excluded.social_insurance,
            other_deductions = excluded.other_deductions,
            net_salary = excluded.net_salary,
+           income_type = excluded.income_type,
+           allowance = excluded.allowance,
+           sales_commission = excluded.sales_commission,
+           kpi_bonus = excluded.kpi_bonus,
+           other_bonus = excluded.other_bonus,
+           commission_adjustment = excluded.commission_adjustment,
+           advance_payment = excluded.advance_payment,
+           monthly_commission_id = excluded.monthly_commission_id,
            status = CASE WHEN payrolls.status = 'LOCKED' THEN payrolls.status ELSE 'CALCULATED' END,
            calculated_at = excluded.calculated_at,
            updated_at = excluded.updated_at
@@ -363,6 +491,14 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
           now,
           now,
           now,
+          row.incomeType,
+          row.allowance,
+          row.salesCommission,
+          row.kpiBonus,
+          row.otherBonus,
+          row.commissionAdjustment,
+          row.advancePayment,
+          row.monthlyCommissionId,
         )
         .run();
     }

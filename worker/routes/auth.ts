@@ -144,7 +144,7 @@ authRoutes.get('/me', authMiddleware, async (c) => {
   let employee = null;
   if (user.employee_id) {
     employee = await c.env.DB.prepare(
-      `SELECT id, name, employee_code, department, position FROM employees WHERE id = ?`,
+      `SELECT id, name, employee_code, department, position, income_type, biz_role FROM employees WHERE id = ?`,
     )
       .bind(user.employee_id)
       .first();
