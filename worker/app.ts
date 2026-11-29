@@ -9,6 +9,7 @@ import { revenueRoutes } from './routes/revenues';
 import { payrollRoutes } from './routes/payroll';
 import { dashboardRoutes } from './routes/dashboard';
 import { settingsRoutes, reportRoutes, auditRoutes } from './routes/settings';
+import { bizRoutes } from './routes/biz';
 import { authMiddleware } from './middleware/auth';
 import { jsonError } from './lib/audit';
 
@@ -48,7 +49,7 @@ app.get('/api/me', authMiddleware, async (c) => {
   let employee = null;
   if (user.employee_id) {
     employee = await c.env.DB.prepare(
-      `SELECT id, name, employee_code, department, position FROM employees WHERE id = ?`,
+      `SELECT id, name, employee_code, department, position, income_type, biz_role FROM employees WHERE id = ?`,
     )
       .bind(user.employee_id)
       .first();
@@ -64,6 +65,7 @@ app.route('/api/dashboard', dashboardRoutes);
 app.route('/api/settings', settingsRoutes);
 app.route('/api/reports', reportRoutes);
 app.route('/api/audit-logs', auditRoutes);
+app.route('/api/biz', bizRoutes);
 
 app.notFound((c) => {
   if (c.req.path.startsWith('/api/')) {

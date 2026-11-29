@@ -13,9 +13,20 @@ import {
   Sun,
   Menu,
   X,
+  Briefcase,
+  Contact,
+  Receipt,
+  Percent,
+  Trophy,
+  Megaphone,
+  Scale,
+  FileSpreadsheet,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth';
+import { resetBizMeCache, useBizRole } from '@/lib/biz';
+import type { BizRole } from '@shared/biz';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
@@ -35,6 +46,20 @@ const employeeNav = [
   { to: '/payroll', label: 'Lương của tôi', icon: Banknote },
 ];
 
+type BizNavItem = { to: string; label: string; icon: typeof LayoutDashboard; roles?: BizRole[] };
+/** Menu "Kinh doanh & Hoa hồng" – mục hiển thị theo vai trò; API vẫn kiểm tra quyền phía server. */
+const bizNav: BizNavItem[] = [
+  { to: '/biz', label: 'Tổng quan', icon: Briefcase },
+  { to: '/biz/customers', label: 'Quản lý khách hàng', icon: Contact },
+  { to: '/biz/revenue-cost', label: 'Doanh thu & Chi phí', icon: Receipt },
+  { to: '/biz/commissions', label: 'Quản lý hoa hồng', icon: Percent },
+  { to: '/biz/kpi', label: 'KPI & Thưởng', icon: Trophy },
+  { to: '/biz/ads', label: 'Ngân sách Ads', icon: Megaphone },
+  { to: '/biz/reconciliation', label: 'Đối soát & Thanh toán', icon: Scale, roles: ['ADMIN', 'ACCOUNTANT', 'LEADER'] },
+  { to: '/biz/reports', label: 'Báo cáo', icon: FileSpreadsheet },
+  { to: '/biz/settings', label: 'Cài đặt chính sách', icon: SlidersHorizontal, roles: ['ADMIN', 'ACCOUNTANT'] },
+];
+
 export function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -47,16 +72,18 @@ export function AppLayout() {
   }, [dark]);
 
   const nav = user?.role === 'ADMIN' ? adminNav : employeeNav;
+  const bizRole = useBizRole();
+  const bizItems = bizNav.filter((i) => !i.roles || i.roles.includes(bizRole));
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 w-[260px] border-r border-line/80 bg-white/95 p-4 backdrop-blur transition dark:bg-brand-950/95 dark:border-brand-800 lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-line/80 bg-white/95 p-4 backdrop-blur transition dark:bg-brand-950/95 dark:border-brand-800 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
           open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
       >
-        <div className="mb-8 flex items-start justify-between gap-2">
+        <div className="mb-6 flex items-start justify-between gap-2">
           <div>
             <p className="font-display text-xl font-semibold tracking-tight text-brand-700 dark:text-brand-300">
               HV-Agency
@@ -68,7 +95,7 @@ export function AppLayout() {
           </button>
         </div>
 
-        <nav className="space-y-1">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
           {nav.map((item) => (
             <NavLink
               key={item.to}
@@ -88,9 +115,31 @@ export function AppLayout() {
               {item.label}
             </NavLink>
           ))}
+          <p className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-300">
+            Kinh doanh &amp; Hoa hồng
+          </p>
+          {bizItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end
+              onClick={() => setOpen(false)}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition',
+                  isActive
+                    ? 'bg-onyx-900 text-gold-200 shadow-sm ring-1 ring-gold-500/40'
+                    : 'text-muted hover:bg-gold-50 hover:text-ink dark:text-brand-200 dark:hover:bg-onyx-800',
+                )
+              }
+            >
+              <item.icon size={17} />
+              {item.label}
+            </NavLink>
+          ))}
         </nav>
 
-        <div className="absolute bottom-4 left-4 right-4 space-y-2">
+        <div className="mt-4 space-y-2">
           <div className="rounded-xl border border-line px-3 py-2 text-sm dark:border-brand-800">
             <p className="font-medium">{user?.username}</p>
             <p className="text-xs text-muted dark:text-brand-300">{user?.role}</p>
@@ -110,6 +159,7 @@ export function AppLayout() {
               type="button"
               onClick={async () => {
                 await logout();
+                resetBizMeCache();
                 navigate('/login');
               }}
             >

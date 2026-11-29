@@ -48,6 +48,32 @@ interface PayrollRow {
   net_salary?: number;
   netSalary?: number;
   status?: string;
+  // Module Kinh doanh & Hoa hồng (migration 0002)
+  income_type?: string;
+  incomeType?: string;
+  allowance?: number;
+  sales_commission?: number;
+  salesCommission?: number;
+  kpi_bonus?: number;
+  kpiBonus?: number;
+  other_bonus?: number;
+  otherBonus?: number;
+  commission_adjustment?: number;
+  commissionAdjustment?: number;
+  advance_payment?: number;
+  advancePayment?: number;
+}
+
+/** Hoa hồng kinh doanh + KPI + điều chỉnh từ module Kinh doanh & Hoa hồng */
+function bizIncome(row: PayrollRow) {
+  return (
+    n(row, 'sales_commission', 'salesCommission') +
+    n(row, 'kpi_bonus', 'kpiBonus') +
+    n(row, 'commission_adjustment', 'commissionAdjustment')
+  );
+}
+function extraIncome(row: PayrollRow) {
+  return Number(row.allowance ?? 0) + n(row, 'other_bonus', 'otherBonus');
 }
 
 function n(row: PayrollRow, a: keyof PayrollRow, b: keyof PayrollRow) {
@@ -125,6 +151,24 @@ function EmployeePayrollView() {
                   <dt className="text-muted">Hoa hồng</dt>
                   <dd className="font-medium">{formatVnd(row.commission)}</dd>
                 </div>
+                {bizIncome(row) !== 0 ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Hoa hồng kinh doanh + KPI (đã chốt kỳ)</dt>
+                    <dd className="font-medium">{formatVnd(bizIncome(row))}</dd>
+                  </div>
+                ) : null}
+                {extraIncome(row) !== 0 ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Phụ cấp + thưởng khác</dt>
+                    <dd className="font-medium">{formatVnd(extraIncome(row))}</dd>
+                  </div>
+                ) : null}
+                {n(row, 'advance_payment', 'advancePayment') !== 0 ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Tạm ứng</dt>
+                    <dd className="font-medium">-{formatVnd(n(row, 'advance_payment', 'advancePayment'))}</dd>
+                  </div>
+                ) : null}
                 <div className="flex justify-between gap-3 border-t border-line pt-2 dark:border-brand-800">
                   <dt className="font-medium">Thực nhận (ước tính)</dt>
                   <dd className="text-lg font-semibold">
@@ -243,6 +287,17 @@ function AdminPayrollPage() {
           <div className="flex flex-wrap gap-2">
             <Select
               className="w-32"
+              value={period.year}
+              onChange={(e) => setPeriod((p) => ({ ...p, year: Number(e.target.value) }))}
+            >
+              {Array.from({ length: 6 }, (_, i) => year + 1 - i).map((y) => (
+                <option key={y} value={y}>
+                  Năm {y}
+                </option>
+              ))}
+            </Select>
+            <Select
+              className="w-32"
               value={period.month}
               onChange={(e) => setPeriod((p) => ({ ...p, month: Number(e.target.value) }))}
             >
@@ -286,6 +341,8 @@ function AdminPayrollPage() {
                 <th className="px-2 py-2">Lương hưởng</th>
                 <th className="px-2 py-2">DT</th>
                 <th className="px-2 py-2">HH</th>
+                <th className="px-2 py-2" title="Hoa hồng kinh doanh + KPI + điều chỉnh (module Kinh doanh & Hoa hồng)">HH KD + KPI</th>
+                <th className="px-2 py-2" title="Phụ cấp + thưởng khác">PC + Thưởng</th>
                 <th className="px-2 py-2">BHXH</th>
                 <th className="px-2 py-2">Thực nhận</th>
                 <th className="px-2 py-2">TT</th>
@@ -315,6 +372,8 @@ function AdminPayrollPage() {
                   </td>
                   <td className="px-2 py-2 whitespace-nowrap">{formatVnd(row.revenue)}</td>
                   <td className="px-2 py-2 whitespace-nowrap">{formatVnd(row.commission)}</td>
+                  <td className="px-2 py-2 whitespace-nowrap">{formatVnd(bizIncome(row))}</td>
+                  <td className="px-2 py-2 whitespace-nowrap">{formatVnd(extraIncome(row))}</td>
                   <td className="px-2 py-2 whitespace-nowrap">
                     {formatVnd(n(row, 'social_insurance', 'socialInsurance'))}
                   </td>

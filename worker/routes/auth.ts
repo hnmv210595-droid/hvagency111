@@ -29,7 +29,8 @@ authRoutes.post('/login', async (c) => {
   // Rate limit
   const limit = Number(c.env.LOGIN_RATE_LIMIT ?? 10);
   const windowMin = Number(c.env.LOGIN_RATE_WINDOW_MINUTES ?? 15);
-  const windowStart = new Date(Date.now() - windowMin * 60 * 1000).toISOString();
+  // Same local format as login_attempts.created_at (nowInTimezone); a UTC ISO string here made lockouts last ~7h.
+  const windowStart = nowInTimezone(undefined, new Date(Date.now() - windowMin * 60 * 1000));
 
   const attemptCount = await c.env.DB.prepare(
     `SELECT COUNT(*) AS cnt FROM login_attempts
@@ -144,7 +145,7 @@ authRoutes.get('/me', authMiddleware, async (c) => {
   let employee = null;
   if (user.employee_id) {
     employee = await c.env.DB.prepare(
-      `SELECT id, name, employee_code, department, position FROM employees WHERE id = ?`,
+      `SELECT id, name, employee_code, department, position, income_type, biz_role FROM employees WHERE id = ?`,
     )
       .bind(user.employee_id)
       .first();

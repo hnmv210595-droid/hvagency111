@@ -34,6 +34,10 @@ Quy tắc lương (configurable):
 
 > Hệ thống chỉ áp dụng số liệu Admin cấu hình — **không phải tư vấn pháp lý / BHXH**.
 
+### Kinh doanh & Hoa hồng (TWO DIGITAL)
+
+Quản lý khách hàng, doanh thu đủ điều kiện, hoa hồng theo bậc/nguồn, KPI, ngân sách Ads, đối soát và thanh toán. Kết quả đồng bộ vào bảng lương (chỉ kỳ đã chốt). Vai trò bổ sung: Kế toán, Leader (đặt ở Cài đặt chính sách → Nhân sự). Hướng dẫn đầy đủ và danh sách API: [docs/HUONG_DAN_MODULE_HOA_HONG.md](docs/HUONG_DAN_MODULE_HOA_HONG.md).
+
 ## Setup nhanh
 
 ```bash
@@ -131,6 +135,8 @@ POST /api/payroll/:id/lock|unlock
 GET  /api/reports
 GET  /api/audit-logs
 GET|PUT /api/settings
+
+/api/biz/*   # module Kinh doanh & Hoa hồng — xem docs/HUONG_DAN_MODULE_HOA_HONG.md
 ```
 
 ## Cấu trúc

@@ -189,7 +189,10 @@ employeeRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
   const now = nowInTimezone();
   const status = body.status ?? 'ACTIVE';
 
-  await c.env.DB.prepare(
+  // One batch (transaction): a duplicate username/code used to return 500 and could leave
+  // employees updated while users was not.
+  const updates = [
+    c.env.DB.prepare(
     `UPDATE employees SET
        employee_code = ?, name = ?, username = ?, email = ?, phone = ?,
        department = ?, position = ?, start_date = ?,
@@ -213,15 +216,22 @@ employeeRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
       status,
       now,
       id,
-    )
-    .run();
-
+    ),
+  ];
   if (existing.user_id) {
-    await c.env.DB.prepare(
-      `UPDATE users SET username = ?, email = ?, status = ?, updated_at = ? WHERE id = ?`,
-    )
-      .bind(body.username.trim(), body.email || null, status, now, existing.user_id)
-      .run();
+    updates.push(
+      c.env.DB.prepare(
+        `UPDATE users SET username = ?, email = ?, status = ?, updated_at = ? WHERE id = ?`,
+      ).bind(body.username.trim(), body.email || null, status, now, existing.user_id),
+    );
+  }
+  try {
+    await c.env.DB.batch(updates);
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) {
+      return jsonError('Username or employee code already exists', 409);
+    }
+    throw e;
   }
 
   const salaryChanged =

@@ -12,6 +12,14 @@ import { ReportsPage } from '@/pages/ReportsPage';
 import { AuditLogsPage } from '@/pages/AuditLogsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { LoadingState } from '@/components/ui';
+import { BizOverviewPage } from '@/pages/biz/BizOverviewPage';
+import { CustomersPage } from '@/pages/biz/CustomersPage';
+import { RevenueCostPage } from '@/pages/biz/RevenueCostPage';
+import { CommissionsPage, KpiPage } from '@/pages/biz/CommissionsPage';
+import { AdsBudgetPage } from '@/pages/biz/AdsBudgetPage';
+import { ReconciliationPage } from '@/pages/biz/ReconciliationPage';
+import { BizReportsPage } from '@/pages/biz/BizReportsPage';
+import { PolicySettingsPage } from '@/pages/biz/PolicySettingsPage';
 
 function Protected({ roles }: { roles?: Array<'ADMIN' | 'EMPLOYEE'> }) {
   const { user, loading } = useAuth();
@@ -40,6 +48,16 @@ export default function App() {
               <Route index element={<HomeRedirect />} />
               <Route path="attendance" element={<AttendancePage />} />
               <Route path="payroll" element={<PayrollPage />} />
+              {/* Kinh doanh & Hoa hồng: mọi tài khoản đăng nhập; quyền chi tiết do API /api/biz kiểm tra */}
+              <Route path="biz" element={<BizOverviewPage />} />
+              <Route path="biz/customers" element={<CustomersPage />} />
+              <Route path="biz/revenue-cost" element={<RevenueCostPage />} />
+              <Route path="biz/commissions" element={<CommissionsPage />} />
+              <Route path="biz/kpi" element={<KpiPage />} />
+              <Route path="biz/ads" element={<AdsBudgetPage />} />
+              <Route path="biz/reconciliation" element={<ReconciliationPage />} />
+              <Route path="biz/reports" element={<BizReportsPage />} />
+              <Route path="biz/settings" element={<PolicySettingsPage />} />
               <Route element={<Protected roles={['ADMIN']} />}>
                 <Route path="revenues" element={<RevenuesPage />} />
                 <Route path="employees" element={<EmployeesPage />} />

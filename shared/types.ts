@@ -17,7 +17,8 @@ export type AuditAction =
   | 'CALCULATE_PAYROLL'
   | 'LOCK_PAYROLL'
   | 'UNLOCK_PAYROLL'
-  | 'UPDATE_SETTINGS';
+  | 'UPDATE_SETTINGS'
+  | `BIZ_${string}`;
 
 export interface User {
   id: string;
@@ -121,7 +122,12 @@ export interface SessionUser {
   role: Role;
   status: UserStatus;
   employee_id: string | null;
-  employee?: Pick<Employee, 'id' | 'name' | 'employee_code' | 'department' | 'position'> | null;
+  employee?:
+    | (Pick<Employee, 'id' | 'name' | 'employee_code' | 'department' | 'position'> & {
+        income_type?: 'SALARY' | 'SALARY_COMMISSION' | 'COMMISSION_ONLY' | 'CUSTOM';
+        biz_role?: 'STAFF' | 'LEADER' | 'ACCOUNTANT';
+      })
+    | null;
 }
 
 export interface PayrollInput {
