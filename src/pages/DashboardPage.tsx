@@ -105,8 +105,8 @@ function AdminDashboard() {
                     <YAxis fontSize={12} tickFormatter={(v) => `${Math.round(v / 1e6)}M`} />
                     <Tooltip formatter={(v) => formatVnd(Number(v))} />
                     <Legend />
-                    <Bar dataKey="revenue" name="Doanh thu" fill="#357f6b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="payroll" name="Quỹ lương" fill="#7bbba4" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="revenue" name="Doanh thu" fill="#f5b021" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="payroll" name="Quỹ lương" fill="#a1a1a6" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
