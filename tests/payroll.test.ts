@@ -123,6 +123,25 @@ describe('IP restriction helpers', () => {
     expect(isIpAllowed('115.76.55.99', allowed)).toBe(true);
     expect(isIpAllowed('115.76.55.100', allowed)).toBe(false);
   });
+
+  it('allows IPs inside a CIDR range covering the office wifi', () => {
+    const allowed = parseCompanyIps('115.76.54.0/23', []);
+    expect(isIpAllowed('115.76.54.149', allowed)).toBe(true);
+    expect(isIpAllowed('115.76.55.174', allowed)).toBe(true);
+    expect(isIpAllowed('115.76.55.99', allowed)).toBe(true);
+    expect(isIpAllowed('115.76.54.0', allowed)).toBe(true);
+    expect(isIpAllowed('115.76.55.255', allowed)).toBe(true);
+    expect(isIpAllowed('115.76.53.255', allowed)).toBe(false);
+    expect(isIpAllowed('115.76.56.0', allowed)).toBe(false);
+    expect(isIpAllowed('8.8.8.8', allowed)).toBe(false);
+  });
+
+  it('ignores malformed CIDR entries and non-IPv4 clients', () => {
+    expect(isIpAllowed('115.76.54.1', ['115.76.54.0/33'])).toBe(false);
+    expect(isIpAllowed('115.76.54.1', ['115.76.54/24'])).toBe(false);
+    expect(isIpAllowed('2001:db8::1', ['115.76.54.0/23'])).toBe(false);
+    expect(isIpAllowed('1.2.3.4', ['0.0.0.0/0'])).toBe(true);
+  });
 });
 
 describe('Auth / RBAC policy (unit)', () => {

@@ -91,7 +91,7 @@ Biến môi trường:
 
 | Key | Mô tả |
 |-----|--------|
-| `COMPANY_IP` | IP công ty, nhiều IP cách bằng dấu phẩy |
+| `COMPANY_IP` | IP công ty, nhiều IP cách bằng dấu phẩy; hỗ trợ dải IPv4 dạng CIDR, ví dụ `115.76.54.0/23` |
 | `SESSION_SECRET` | Secret session (≥16 ký tự) — **secret** |
 | `SESSION_TTL_HOURS` | Thời hạn session (mặc định 24) |
 | `LOGIN_RATE_LIMIT` | Số lần login sai / cửa sổ |
