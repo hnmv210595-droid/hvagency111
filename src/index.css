@@ -5,20 +5,25 @@
 @theme {
   --font-sans: "Segoe UI", "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Segoe UI Semibold", "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
-  --color-brand-50: #eef7f4;
-  --color-brand-100: #d5ebe3;
-  --color-brand-200: #aed7c8;
-  --color-brand-300: #7bbba4;
-  --color-brand-400: #4f9b84;
-  --color-brand-500: #357f6b;
-  --color-brand-600: #296656;
-  --color-brand-700: #225246;
-  --color-brand-800: #1d433a;
-  --color-brand-900: #193830;
-  --color-surface: #f3f6f5;
-  --color-ink: #14211d;
-  --color-muted: #5b6b66;
-  --color-line: #d7e2de;
+  /* TWO DIGITAL: 50–600 = vàng kim theo logo, 700–950 = xám than (nền logo #3a3a3c) */
+  --color-brand-50: #fef9ec;
+  --color-brand-100: #fdf0c8;
+  --color-brand-200: #f3dfa2;
+  --color-brand-300: #f9cf58;
+  --color-brand-400: #f5b021;
+  --color-brand-500: #e8891e;
+  --color-brand-600: #c96f12;
+  --color-brand-700: #5a5a5e;
+  --color-brand-800: #47474a;
+  --color-brand-900: #3a3a3c;
+  --color-brand-950: #2c2c2e;
+  --color-silver-100: #f4f4f5;
+  --color-silver-300: #d4d4d8;
+  --color-silver-500: #a1a1a6;
+  --color-surface: #f5f4f1;
+  --color-ink: #2c2c2e;
+  --color-muted: #6b6b70;
+  --color-line: #e4e1da;
   --color-danger: #b42318;
   --color-warning: #b54708;
   --color-success: #027a48;
@@ -34,19 +39,28 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   background:
-    radial-gradient(1200px 500px at 10% -10%, rgba(53, 127, 107, 0.12), transparent 60%),
-    radial-gradient(900px 400px at 100% 0%, rgba(41, 102, 86, 0.08), transparent 50%),
-    linear-gradient(180deg, #f7faf9 0%, #eef3f1 100%);
+    radial-gradient(1200px 500px at 10% -10%, rgba(245, 176, 33, 0.1), transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, rgba(232, 137, 30, 0.06), transparent 50%),
+    linear-gradient(180deg, #f8f7f4 0%, #efeee9 100%);
   color: var(--color-ink);
 }
 
 .dark body,
 html.dark body {
   background:
-    radial-gradient(1200px 500px at 10% -10%, rgba(79, 155, 132, 0.12), transparent 60%),
-    radial-gradient(900px 400px at 100% 0%, rgba(53, 127, 107, 0.1), transparent 50%),
-    linear-gradient(180deg, #0f1715 0%, #121c19 100%);
-  color: #e8f0ed;
+    radial-gradient(1200px 500px at 10% -10%, rgba(245, 176, 33, 0.08), transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, rgba(232, 137, 30, 0.05), transparent 50%),
+    linear-gradient(180deg, #2c2c2e 0%, #323234 100%);
+  color: #f4f4f5;
+}
+
+/* Gradient kim loại giống logo TWO DIGITAL */
+@utility bg-gold-metal {
+  background-image: linear-gradient(100deg, #e8891e 0%, #f5b021 28%, #fce98a 50%, #f5b021 72%, #e8891e 100%);
+}
+
+@utility bg-silver-metal {
+  background-image: linear-gradient(180deg, #f4f4f5 0%, #c9c9cd 100%);
 }
 
 * {

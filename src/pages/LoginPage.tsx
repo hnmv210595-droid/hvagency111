@@ -38,18 +38,21 @@ export function LoginPage() {
         className="pointer-events-none absolute inset-0 opacity-40"
         style={{
           backgroundImage:
-            'linear-gradient(120deg, rgba(41,102,86,.15), transparent 40%), radial-gradient(circle at 80% 20%, rgba(53,127,107,.2), transparent 35%)',
+            'linear-gradient(120deg, rgba(245,176,33,.15), transparent 40%), radial-gradient(circle at 80% 20%, rgba(232,137,30,.18), transparent 35%)',
         }}
       />
-      <Card className="relative w-full max-w-md animate-[fadeIn_.4s_ease]">
-        <div className="mb-6">
-          <p className="font-display text-3xl font-semibold tracking-tight text-brand-700 dark:text-brand-300">
-            HV-Agency
-          </p>
-          <p className="mt-1 text-sm text-muted dark:text-brand-200">
-            Hệ thống quản lý nhân sự & lương nội bộ
-          </p>
+      <Card className="relative w-full max-w-md overflow-hidden !p-0 animate-[fadeIn_.4s_ease]">
+        <div className="bg-brand-900 px-6 pb-4 pt-5 text-center">
+          <img
+            src="/logo-two-digital.png"
+            alt="TWO DIGITAL"
+            className="mx-auto h-auto w-[260px] select-none"
+            draggable={false}
+          />
+          <p className="mt-1 text-sm text-silver-300">Hệ thống quản lý nhân sự & lương nội bộ</p>
         </div>
+        <div className="h-1 bg-gold-metal" />
+        <div className="p-6">
         <form className="space-y-4" onSubmit={onSubmit}>
           <div>
             <Label>Tên đăng nhập</Label>
@@ -78,6 +81,7 @@ export function LoginPage() {
           Employee chỉ đăng nhập từ IP công ty. Session dùng cookie HttpOnly — không lưu token trên
           trình duyệt.
         </p>
+        </div>
       </Card>
     </div>
   );

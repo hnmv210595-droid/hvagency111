@@ -18,7 +18,7 @@ export function Button({
         size === 'md' && 'h-10 px-4 text-sm',
         size === 'lg' && 'h-11 px-5 text-base',
         variant === 'primary' &&
-          'bg-brand-600 text-white hover:bg-brand-700 shadow-sm dark:bg-brand-500 dark:hover:bg-brand-400',
+          'bg-gold-metal text-brand-950 shadow-sm hover:brightness-105 hover:shadow-md',
         variant === 'secondary' &&
           'bg-white text-ink border border-line hover:bg-brand-50 dark:bg-brand-900/40 dark:text-brand-50 dark:border-brand-700',
         variant === 'ghost' && 'hover:bg-brand-50 text-ink dark:hover:bg-brand-900/50 dark:text-brand-50',

@@ -52,18 +52,18 @@ export function AppLayout() {
     <div className="min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 w-[260px] border-r border-line/80 bg-white/95 p-4 backdrop-blur transition dark:bg-brand-950/95 dark:border-brand-800 lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 w-[260px] border-r border-brand-800 bg-brand-900 p-4 text-silver-100 transition lg:static lg:translate-x-0',
           open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
       >
-        <div className="mb-8 flex items-start justify-between gap-2">
-          <div>
-            <p className="font-display text-xl font-semibold tracking-tight text-brand-700 dark:text-brand-300">
-              HV-Agency
-            </p>
-            <p className="text-xs text-muted dark:text-brand-200">Internal</p>
-          </div>
-          <button className="lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu">
+        <div className="mb-6 flex items-start justify-between gap-2">
+          <img
+            src="/logo-two-digital.png"
+            alt="TWO DIGITAL"
+            className="h-auto w-[190px] select-none"
+            draggable={false}
+          />
+          <button className="text-silver-300 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu">
             <X size={18} />
           </button>
         </div>
@@ -79,8 +79,8 @@ export function AppLayout() {
                 cn(
                   'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
                   isActive
-                    ? 'bg-brand-600 text-white shadow-sm'
-                    : 'text-muted hover:bg-brand-50 hover:text-ink dark:text-brand-200 dark:hover:bg-brand-900',
+                    ? 'bg-gold-metal font-semibold text-brand-950 shadow-sm'
+                    : 'text-silver-300 hover:bg-white/5 hover:text-brand-200',
                 )
               }
             >
@@ -91,14 +91,14 @@ export function AppLayout() {
         </nav>
 
         <div className="absolute bottom-4 left-4 right-4 space-y-2">
-          <div className="rounded-xl border border-line px-3 py-2 text-sm dark:border-brand-800">
-            <p className="font-medium">{user?.username}</p>
-            <p className="text-xs text-muted dark:text-brand-300">{user?.role}</p>
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm">
+            <p className="font-medium text-silver-100">{user?.username}</p>
+            <p className="text-xs text-brand-300">{user?.role}</p>
           </div>
           <div className="flex gap-2">
             <Button
               variant="secondary"
-              className="flex-1"
+              className="flex-1 border-white/10 bg-white/5 text-silver-100 hover:bg-white/10 dark:border-white/10 dark:bg-white/5 dark:text-silver-100"
               type="button"
               onClick={() => setDark((v) => !v)}
             >
@@ -106,7 +106,7 @@ export function AppLayout() {
             </Button>
             <Button
               variant="secondary"
-              className="flex-1"
+              className="flex-1 border-white/10 bg-white/5 text-silver-100 hover:bg-white/10 dark:border-white/10 dark:bg-white/5 dark:text-silver-100"
               type="button"
               onClick={async () => {
                 await logout();
@@ -128,11 +128,11 @@ export function AppLayout() {
       ) : null}
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line/70 bg-white/70 px-4 py-3 backdrop-blur dark:bg-brand-950/70 dark:border-brand-800 lg:hidden">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-brand-800 bg-brand-900 px-4 py-2 text-silver-100 lg:hidden">
           <button onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu size={20} />
           </button>
-          <p className="font-semibold text-brand-700 dark:text-brand-300">HV-Agency Internal</p>
+          <img src="/logo-two-digital.png" alt="TWO DIGITAL" className="h-10 w-auto" />
           <span className="w-5" />
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
