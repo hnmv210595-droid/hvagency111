@@ -51,7 +51,36 @@ export function parseCompanyIps(
   return Array.from(set);
 }
 
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return null;
+  let n = 0;
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    const v = Number(p);
+    if (v > 255) return null;
+    n = n * 256 + v;
+  }
+  return n;
+}
+
+/** Match an IPv4 address against a CIDR range such as 115.76.54.0/23. */
+function ipv4InCidr(ip: string, cidr: string): boolean {
+  const [base, bitsRaw] = cidr.split('/');
+  if (!base || bitsRaw == null || !/^\d{1,2}$/.test(bitsRaw)) return false;
+  const bits = Number(bitsRaw);
+  if (bits > 32) return false;
+  const ipInt = ipv4ToInt(ip);
+  const baseInt = ipv4ToInt(base);
+  if (ipInt == null || baseInt == null) return false;
+  const size = 2 ** (32 - bits);
+  return Math.floor(ipInt / size) === Math.floor(baseInt / size);
+}
+
+/** Allowed entries can be exact IPs or IPv4 CIDR ranges (e.g. 115.76.54.0/23). */
 export function isIpAllowed(clientIp: string, allowedIps: string[]): boolean {
   if (!clientIp || clientIp === 'unknown') return false;
-  return allowedIps.includes(clientIp);
+  return allowedIps.some((entry) =>
+    entry.includes('/') ? ipv4InCidr(clientIp, entry) : entry === clientIp,
+  );
 }
