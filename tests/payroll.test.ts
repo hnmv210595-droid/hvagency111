@@ -116,6 +116,13 @@ describe('IP restriction helpers', () => {
     expect(isIpAllowed('8.8.8.8', allowed)).toBe(false);
     expect(isIpAllowed('unknown', allowed)).toBe(false);
   });
+
+  it('allows both public IPs of the office wifi from COMPANY_IP', () => {
+    const allowed = parseCompanyIps('115.76.54.149,115.76.55.174,115.76.55.99', []);
+    expect(isIpAllowed('115.76.55.174', allowed)).toBe(true);
+    expect(isIpAllowed('115.76.55.99', allowed)).toBe(true);
+    expect(isIpAllowed('115.76.55.100', allowed)).toBe(false);
+  });
 });
 
 describe('Auth / RBAC policy (unit)', () => {
