@@ -15,7 +15,7 @@ database_id = "696b58d1-61f6-4eb4-9b93-b33587bef7c9"
 migrations_dir = "migrations"
 
 [vars]
-COMPANY_IP = "115.76.54.149"
+COMPANY_IP = "115.76.54.149,115.76.55.174,115.76.55.99"
 SESSION_TTL_HOURS = "24"
 LOGIN_RATE_LIMIT = "10"
 LOGIN_RATE_WINDOW_MINUTES = "15"
