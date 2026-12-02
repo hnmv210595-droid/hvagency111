@@ -8,6 +8,7 @@ import {
   Label,
   LoadingState,
   PageHeader,
+  Select,
 } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import type { SystemSettings } from '@shared/types';
@@ -141,6 +142,83 @@ export function SettingsPage() {
           Quy tắc lương/BHXH chỉ áp dụng theo cấu hình Admin — không phải tư vấn pháp lý.
         </p>
       </Card>
+      <AutopayCard />
     </div>
+  );
+}
+
+const METRIC_LABELS: Record<string, string> = {
+  SERVICE_FEE: 'Phí dịch vụ',
+  CONVERTED: 'Tiền nạp quy đổi VND (chưa gồm phí)',
+  TOTAL_PAYMENT: 'Tổng khách trả (tiền nạp + phí)',
+};
+
+/** Kết nối TwoDigital AutoPay: khách của sale nào bên AutoPay thì doanh thu tính cho nhân viên đó. */
+function AutopayCard() {
+  const toast = useToast();
+  const [status, setStatus] = useState<{ configured: boolean; connected: boolean; metric: string; last_synced_at: string | null } | null>(null);
+  const [key, setKey] = useState('');
+
+  async function load() {
+    try {
+      setStatus((await api<{ data: NonNullable<typeof status> }>('/api/revenues/autopay')).data);
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : 'Lỗi tải kết nối AutoPay', 'error');
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function save(body: { key?: string; metric?: string }) {
+    try {
+      await api('/api/revenues/autopay', { method: 'PUT', json: body });
+      toast.push('Đã lưu kết nối AutoPay', 'success');
+      setKey('');
+      await load();
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : 'Lỗi lưu', 'error');
+    }
+  }
+
+  if (!status) return null;
+  return (
+    <Card className="mt-6" title="Kết nối TwoDigital AutoPay">
+      <div className="space-y-4 text-sm">
+        <p className="text-muted dark:text-brand-300">
+          Bên AutoPay gán mỗi khách cho một mã nhân viên sale. Doanh thu của khách (đơn nạp hoàn thành trong tháng) được cộng vào
+          doanh thu của nhân viên có cùng mã ở đây, tự đồng bộ mỗi giờ.
+        </p>
+        <p>
+          Trạng thái:{' '}
+          {status.configured ? <b className="text-success">đã nhập khóa</b> : <b>chưa nhập khóa</b>}
+          {status.last_synced_at ? ` · đồng bộ lần cuối ${status.last_synced_at.replace('T', ' ')}` : ''}
+          {!status.connected ? ' · chưa có service binding AUTOPAY' : ''}
+        </p>
+        <form
+          className="flex flex-col gap-2 sm:flex-row sm:items-end"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save({ key: key.trim() });
+          }}
+        >
+          <div className="flex-1">
+            <Label>Khóa kết nối (lấy ở AutoPay → Cài đặt → Kết nối web nhân sự)</Label>
+            <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="tdhr_..." required />
+          </div>
+          <Button type="submit">{status.configured ? 'Thay khóa' : 'Lưu khóa'}</Button>
+        </form>
+        <div>
+          <Label>Số dùng làm doanh thu</Label>
+          <Select value={status.metric} onChange={(e) => void save({ metric: e.target.value })}>
+            {Object.entries(METRIC_LABELS).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+    </Card>
   );
 }

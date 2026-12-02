@@ -1,5 +1,7 @@
 import app from './app';
 import type { Env } from './env';
+import { autopayConfig, syncAutopayRevenue } from './lib/autopay';
+import { nowInTimezone } from './lib/time';
 import { ensureAdminFromSecrets, type AdminBootstrapResult } from './lib/bootstrap-admin';
 
 let adminBootstrap: Promise<AdminBootstrapResult> | null = null;
@@ -57,5 +59,28 @@ export default {
     }
 
     return new Response('Not found', { status: 404 });
+  },
+
+  /** Mỗi giờ: đồng bộ doanh thu AutoPay tháng hiện tại; ngày 1–3 đồng bộ thêm tháng trước để chốt số. */
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const { key } = await autopayConfig(env.DB);
+    if (!key || !env.AUTOPAY) return;
+    const now = nowInTimezone();
+    const year = Number(now.slice(0, 4));
+    const month = Number(now.slice(5, 7));
+    const day = Number(now.slice(8, 10));
+    const periods = [{ year, month }];
+    if (day <= 3) periods.push(month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 });
+    ctx.waitUntil(
+      (async () => {
+        for (const p of periods) {
+          try {
+            await syncAutopayRevenue(env, p.year, p.month);
+          } catch (err) {
+            console.error('AutoPay sync failed', p, err);
+          }
+        }
+      })(),
+    );
   },
 };

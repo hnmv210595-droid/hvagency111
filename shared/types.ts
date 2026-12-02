@@ -17,7 +17,8 @@ export type AuditAction =
   | 'CALCULATE_PAYROLL'
   | 'LOCK_PAYROLL'
   | 'UNLOCK_PAYROLL'
-  | 'UPDATE_SETTINGS';
+  | 'UPDATE_SETTINGS'
+  | 'SYNC_AUTOPAY_REVENUE';
 
 export interface User {
   id: string;

@@ -25,7 +25,24 @@ interface RevenueRow {
   year: number;
   month: number;
   amount: number;
+  manual_amount?: number;
+  autopay_amount?: number;
+  autopay_detail?: string | null;
+  autopay_synced_at?: string | null;
   note: string | null;
+}
+
+/** Danh sách khách AutoPay đóng góp vào doanh thu (hiện khi rê chuột). */
+function autopayTooltip(detail?: string | null): string | undefined {
+  if (!detail) return undefined;
+  try {
+    const d = JSON.parse(detail) as { customers?: Array<{ code: string; name: string; deposits: number; amount: number }> };
+    return (d.customers ?? [])
+      .map((c) => `${c.code} ${c.name}: ${c.deposits} đơn, ${c.amount.toLocaleString('vi-VN')} đ`)
+      .join('\n');
+  } catch {
+    return undefined;
+  }
 }
 
 export function RevenuesPage() {
@@ -37,6 +54,7 @@ export function RevenuesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
   const [form, setForm] = useState({
     employee_id: '',
@@ -73,6 +91,25 @@ export function RevenuesPage() {
     }
   }, [user]);
 
+  async function onSyncAutopay() {
+    setSyncing(true);
+    try {
+      const res = await api<{
+        data: { updated: unknown[]; unmatched: string[]; skipped_locked: string[] };
+      }>('/api/revenues/sync-autopay', { method: 'POST', json: { year: period.year, month: period.month } });
+      const r = res.data;
+      let text = `Đã đồng bộ AutoPay: ${r.updated.length} nhân viên`;
+      if (r.unmatched.length) text += `. Mã chưa có bên này: ${r.unmatched.join(', ')}`;
+      if (r.skipped_locked.length) text += `. Bỏ qua kỳ lương đã khóa: ${r.skipped_locked.join(', ')}`;
+      toast.push(text, r.unmatched.length ? 'error' : 'success');
+      await load();
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : 'Lỗi đồng bộ', 'error');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     try {
@@ -97,9 +134,14 @@ export function RevenuesPage() {
     <div>
       <PageHeader
         title="Doanh thu"
-        description="Doanh thu theo tháng — dùng để tính hoa hồng"
+        description="Doanh thu theo tháng (nhập tay + tự đồng bộ từ TwoDigital AutoPay mỗi giờ) — dùng để tính hoa hồng"
         actions={
           <div className="flex gap-2">
+            {user?.role === 'ADMIN' ? (
+              <Button variant="secondary" disabled={syncing} onClick={() => void onSyncAutopay()}>
+                {syncing ? 'Đang đồng bộ...' : 'Đồng bộ AutoPay'}
+              </Button>
+            ) : null}
             {user?.role === 'ADMIN' ? (
               <Button
                 onClick={() => {
@@ -135,7 +177,9 @@ export function RevenuesPage() {
             <tr>
               {user?.role === 'ADMIN' ? <th className="px-3 py-2">Nhân viên</th> : null}
               <th className="px-3 py-2">Kỳ</th>
-              <th className="px-3 py-2">Doanh thu</th>
+              <th className="px-3 py-2">Nhập tay</th>
+              <th className="px-3 py-2">AutoPay</th>
+              <th className="px-3 py-2">Tổng doanh thu</th>
               <th className="px-3 py-2">% DT</th>
               <th className="px-3 py-2">Hoa hồng ước tính</th>
               <th className="px-3 py-2">Ghi chú</th>
@@ -151,6 +195,10 @@ export function RevenuesPage() {
                   ) : null}
                   <td className="px-3 py-2">
                     {row.year}-{String(row.month).padStart(2, '0')}
+                  </td>
+                  <td className="px-3 py-2">{formatVnd(row.manual_amount ?? 0)}</td>
+                  <td className="px-3 py-2" title={autopayTooltip(row.autopay_detail)}>
+                    {formatVnd(row.autopay_amount ?? 0)}
                   </td>
                   <td className="px-3 py-2 font-medium">{formatVnd(row.amount)}</td>
                   <td className="px-3 py-2">{row.commission_rate ?? 0}%</td>
@@ -201,7 +249,7 @@ export function RevenuesPage() {
             </div>
           </div>
           <div>
-            <Label>Số tiền (VNĐ)</Label>
+            <Label>Doanh thu nhập tay (VNĐ, không gồm phần AutoPay)</Label>
             <Input
               type="number"
               min={0}

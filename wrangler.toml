@@ -14,6 +14,15 @@ database_name = "hv-agency"
 database_id = "696b58d1-61f6-4eb4-9b93-b33587bef7c9"
 migrations_dir = "migrations"
 
+# Lấy doanh thu theo nhân viên sale từ TwoDigital AutoPay (cùng tài khoản Cloudflare).
+[[services]]
+binding = "AUTOPAY"
+service = "twodigital-api"
+
+# Mỗi giờ đồng bộ doanh thu AutoPay.
+[triggers]
+crons = ["5 * * * *"]
+
 [vars]
 COMPANY_IP = "115.76.54.0/23"
 SESSION_TTL_HOURS = "24"
