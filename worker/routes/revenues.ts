@@ -6,6 +6,13 @@ import { randomId } from '../lib/crypto';
 import { nowInTimezone, parseYearMonth } from '../lib/time';
 import { authMiddleware, requireRole } from '../middleware/auth';
 import { setSetting } from '../lib/settings';
+import { loadCommissionPolicy } from '../lib/commission';
+import {
+  CUSTOMER_SOURCES,
+  calculateTieredCommission,
+  grossBySourceFromRevenue,
+  type SalesType,
+} from '../../shared/CommissionTierService';
 import {
   AUTOPAY_KEY_SETTING,
   AUTOPAY_URL_SETTING,
@@ -53,7 +60,7 @@ revenueRoutes.get('/', async (c) => {
     .first<{ cnt: number }>();
 
   const { results } = await c.env.DB.prepare(
-    `SELECT r.*, e.name AS employee_name, e.employee_code, e.commission_rate
+    `SELECT r.*, e.name AS employee_name, e.employee_code, e.commission_rate, e.sales_type
      FROM revenues r
      JOIN employees e ON e.id = r.employee_id
      ${where}
@@ -63,7 +70,30 @@ revenueRoutes.get('/', async (c) => {
     .bind(...binds, limit, offset)
     .all();
 
-  return c.json({ data: results ?? [], total: totalRow?.cnt ?? 0, page, limit });
+  // Hoa hồng ước tính: % cố định (NONE) hoặc % theo mốc + KPI (OFFLINE/CTV), giống bảng lương.
+  const policy = await loadCommissionPolicy(c.env.DB);
+  const data = (results ?? []).map((raw) => {
+    const r = raw as Record<string, unknown> & { amount: number; commission_rate: number; sales_type?: string };
+    const salesType = (r.sales_type ?? 'NONE') as SalesType;
+    if (salesType === 'NONE') {
+      return { ...r, commission_estimate: Math.round((r.amount * (r.commission_rate ?? 0)) / 100), effective_rate: r.commission_rate, kpi_bonus: 0 };
+    }
+    const t = calculateTieredCommission(
+      { salesType, revenue: r.amount, grossBySource: grossBySourceFromRevenue(r as Parameters<typeof grossBySourceFromRevenue>[0]) },
+      policy,
+    );
+    return {
+      ...r,
+      commission_estimate: t.commission,
+      effective_rate: t.effectiveRate,
+      kpi_bonus: t.kpiBonus,
+      tier: t.tier + 1,
+      breakdown: t.breakdown,
+      has_unknown_source: t.hasUnknownSource,
+    };
+  });
+
+  return c.json({ data, total: totalRow?.cnt ?? 0, page, limit });
 });
 
 /**
@@ -76,6 +106,8 @@ const revenueSchema = z.object({
   month: z.number().int().min(1).max(12),
   amount: z.number().min(0),
   cost: z.number().min(0).default(0),
+  /** Nguồn của phần doanh thu nhập tay (dùng cho CTV). */
+  manual_source: z.enum(CUSTOMER_SOURCES).nullable().optional(),
   cost_note: z.string().max(500).nullable().optional(),
   note: z.string().max(500).nullable().optional(),
 });
@@ -94,10 +126,11 @@ revenueRoutes.post('/', requireRole('ADMIN'), async (c) => {
 
   try {
     await c.env.DB.prepare(
-      `INSERT INTO revenues (id, employee_id, year, month, amount, manual_amount, cost_amount, cost_note, note, created_at, updated_at)
-       VALUES (?, ?, ?, ?, MAX(0, ? - ?), ?, ?, ?, ?, ?, ?)
+      `INSERT INTO revenues (id, employee_id, year, month, amount, manual_amount, cost_amount, cost_note, note, created_at, updated_at, manual_source)
+       VALUES (?, ?, ?, ?, MAX(0, ? - ?), ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(employee_id, year, month) DO UPDATE SET
          manual_amount = excluded.manual_amount,
+         manual_source = excluded.manual_source,
          cost_amount = excluded.cost_amount,
          cost_note = excluded.cost_note,
          amount = MAX(0, excluded.manual_amount + revenues.autopay_amount - excluded.cost_amount),
@@ -117,6 +150,7 @@ revenueRoutes.post('/', requireRole('ADMIN'), async (c) => {
         body.note ?? null,
         now,
         now,
+        body.manual_source ?? null,
       )
       .run();
   } catch (e) {

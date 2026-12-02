@@ -15,6 +15,7 @@ import {
   Table,
 } from '@/components/ui';
 import { useToast } from '@/components/toast';
+import { SOURCE_LABELS } from '@shared/CommissionTierService';
 
 interface RevenueRow {
   id: string;
@@ -22,6 +23,13 @@ interface RevenueRow {
   employee_name?: string;
   employee_code?: string;
   commission_rate?: number;
+  sales_type?: string;
+  manual_source?: string | null;
+  commission_estimate?: number;
+  effective_rate?: number;
+  kpi_bonus?: number;
+  tier?: number;
+  has_unknown_source?: boolean;
   year: number;
   month: number;
   amount: number;
@@ -65,6 +73,7 @@ export function RevenuesPage() {
     amount: 0,
     cost: 0,
     cost_note: '',
+    manual_source: '',
     note: '',
   });
 
@@ -126,6 +135,7 @@ export function RevenuesPage() {
           amount: Number(form.amount),
           cost: Number(form.cost),
           cost_note: form.cost_note || null,
+          manual_source: form.manual_source || null,
           note: form.note || null,
         },
       });
@@ -141,7 +151,7 @@ export function RevenuesPage() {
     <div>
       <PageHeader
         title="Doanh thu"
-        description="Doanh thu tính hoa hồng = nhập tay + phí dịch vụ AutoPay (tự đồng bộ mỗi giờ) − chi phí (ads...). Hoa hồng = doanh thu × % DT"
+        description="Doanh thu tính hoa hồng = nhập tay + phí dịch vụ AutoPay (tự đồng bộ mỗi giờ) − chi phí (ads...). Hoa hồng: % cố định, hoặc % theo mốc (Offline/CTV, xem Cài đặt) + thưởng KPI"
         actions={
           <div className="flex gap-2">
             {user?.role === 'ADMIN' ? (
@@ -152,7 +162,7 @@ export function RevenuesPage() {
             {user?.role === 'ADMIN' ? (
               <Button
                 onClick={() => {
-                  setForm({ employee_id: '', year: period.year, month: period.month, amount: 0, cost: 0, cost_note: '', note: '' });
+                  setForm({ employee_id: '', year: period.year, month: period.month, amount: 0, cost: 0, cost_note: '', manual_source: '', note: '' });
                   setOpen(true);
                 }}
               >
@@ -190,13 +200,14 @@ export function RevenuesPage() {
               <th className="px-3 py-2">DT tính HH</th>
               <th className="px-3 py-2">% DT</th>
               <th className="px-3 py-2">Hoa hồng ước tính</th>
+              <th className="px-3 py-2">Thưởng KPI</th>
               <th className="px-3 py-2">Ghi chú</th>
               {user?.role === 'ADMIN' ? <th className="px-3 py-2" /> : null}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => {
-              const commission = Math.round((row.amount * (row.commission_rate ?? 0)) / 100);
+              const commission = row.commission_estimate ?? Math.round((row.amount * (row.commission_rate ?? 0)) / 100);
               return (
                 <tr key={row.id} className="border-t border-line dark:border-brand-800">
                   {user?.role === 'ADMIN' ? (
@@ -213,8 +224,17 @@ export function RevenuesPage() {
                     {formatVnd(row.cost_amount ?? 0)}
                   </td>
                   <td className="px-3 py-2 font-medium">{formatVnd(row.amount)}</td>
-                  <td className="px-3 py-2">{row.commission_rate ?? 0}%</td>
+                  <td className="px-3 py-2">
+                    {row.effective_rate ?? row.commission_rate ?? 0}%
+                    {row.tier ? <div className="text-xs text-muted">mốc {row.tier}</div> : null}
+                    {row.has_unknown_source ? (
+                      <div className="text-xs text-danger" title="Có khách chưa chọn nguồn, đang tính theo mức thấp nhất">
+                        thiếu nguồn khách
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-3 py-2">{formatVnd(commission)}</td>
+                  <td className="px-3 py-2">{formatVnd(row.kpi_bonus ?? 0)}</td>
                   <td className="px-3 py-2">{row.note || '—'}</td>
                   {user?.role === 'ADMIN' ? (
                     <td className="px-3 py-2 text-right">
@@ -229,6 +249,7 @@ export function RevenuesPage() {
                             amount: row.manual_amount ?? 0,
                             cost: row.cost_amount ?? 0,
                             cost_note: row.cost_note ?? '',
+                            manual_source: row.manual_source ?? '',
                             note: row.note ?? '',
                           });
                           setOpen(true);
@@ -291,6 +312,17 @@ export function RevenuesPage() {
               onChange={(e) => setForm((f) => ({ ...f, amount: Number(e.target.value) }))}
               required
             />
+          </div>
+          <div>
+            <Label>Nguồn của doanh thu nhập tay (chỉ dùng cho CTV)</Label>
+            <Select value={form.manual_source} onChange={(e) => setForm((f) => ({ ...f, manual_source: e.target.value }))}>
+              <option value="">Chưa chọn</option>
+              {Object.entries(SOURCE_LABELS).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </Select>
           </div>
           <div>
             <Label>Chi phí trong tháng (ads..., VNĐ)</Label>

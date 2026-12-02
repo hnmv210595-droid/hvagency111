@@ -7,6 +7,13 @@ import { randomId } from '../lib/crypto';
 import { getSettings } from '../lib/settings';
 import { monthDateRange, nowInTimezone, parseYearMonth } from '../lib/time';
 import { authMiddleware, requireRole } from '../middleware/auth';
+import {
+  calculateTieredCommission,
+  grossBySourceFromRevenue,
+  type CommissionPolicy,
+  type SalesType,
+} from '../../shared/CommissionTierService';
+import { loadCommissionPolicy } from '../lib/commission';
 
 export const payrollRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 
@@ -119,11 +126,13 @@ async function buildPayrollForEmployee(
     insurance_base: number;
     name: string;
     employee_code: string;
+    sales_type?: string | null;
   },
   year: number,
   month: number,
   standardWorkDays: number,
   otherDeductions: number,
+  policy: CommissionPolicy,
 ) {
   const range = monthDateRange(year, month);
   const counts = await db
@@ -145,9 +154,25 @@ async function buildPayrollForEmployee(
     }>();
 
   const revenueRow = await db
-    .prepare('SELECT amount FROM revenues WHERE employee_id = ? AND year = ? AND month = ?')
+    .prepare(
+      'SELECT amount, manual_amount, manual_source, autopay_detail FROM revenues WHERE employee_id = ? AND year = ? AND month = ?',
+    )
     .bind(employee.id, year, month)
-    .first<{ amount: number }>();
+    .first<{ amount: number; manual_amount: number; manual_source: string | null; autopay_detail: string | null }>();
+
+  // Nhân viên OFFLINE/CTV: % theo mốc doanh thu và thưởng KPI; NONE giữ cách tính cũ (% cố định).
+  const salesType = (employee.sales_type ?? 'NONE') as SalesType;
+  const tiered =
+    salesType === 'NONE'
+      ? null
+      : calculateTieredCommission(
+          {
+            salesType,
+            revenue: revenueRow?.amount ?? 0,
+            grossBySource: revenueRow ? grossBySourceFromRevenue(revenueRow) : [],
+          },
+          policy,
+        );
 
   const result = PayrollCalculationService.calculate({
     baseSalary: employee.base_salary,
@@ -157,7 +182,9 @@ async function buildPayrollForEmployee(
     unpaidLeaveDays: counts?.unpaid_leave_days ?? 0,
     absentDays: counts?.absent_days ?? 0,
     revenue: revenueRow?.amount ?? 0,
-    commissionRate: employee.commission_rate,
+    commissionRate: tiered ? tiered.effectiveRate : employee.commission_rate,
+    commissionOverride: tiered?.commission,
+    kpiBonus: tiered?.kpiBonus ?? 0,
     insuranceBase: employee.insurance_base,
     insuranceRate: employee.insurance_rate,
     otherDeductions,
@@ -185,7 +212,7 @@ payrollRoutes.get('/my-summary', requireRole('EMPLOYEE'), async (c) => {
   const previous = previousYearMonth(current.year, current.month);
 
   const emp = await c.env.DB.prepare(
-    `SELECT id, name, employee_code, base_salary, commission_rate, insurance_rate, insurance_base
+    `SELECT id, name, employee_code, base_salary, commission_rate, insurance_rate, insurance_base, sales_type
      FROM employees WHERE id = ?`,
   )
     .bind(user.employee_id)
@@ -197,9 +224,11 @@ payrollRoutes.get('/my-summary', requireRole('EMPLOYEE'), async (c) => {
       commission_rate: number;
       insurance_rate: number;
       insurance_base: number;
+      sales_type: string;
     }>();
 
   if (!emp) return jsonError('Employee not found', 404);
+  const policy = await loadCommissionPolicy(c.env.DB);
 
   const currentLive = await buildPayrollForEmployee(
     c.env.DB,
@@ -208,6 +237,7 @@ payrollRoutes.get('/my-summary', requireRole('EMPLOYEE'), async (c) => {
     current.month,
     settings.standard_work_days,
     0,
+    policy,
   );
 
   const prevStored = await c.env.DB.prepare(
@@ -228,6 +258,7 @@ payrollRoutes.get('/my-summary', requireRole('EMPLOYEE'), async (c) => {
       previous.month,
       settings.standard_work_days,
       0,
+      policy,
     ));
 
   return c.json({
@@ -261,8 +292,9 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
   const settings = await getSettings(c.env.DB, c.env.COMPANY_IP);
   const preview = body.preview === true;
 
-  let employeesQuery = `SELECT id, name, employee_code, base_salary, commission_rate, insurance_rate, insurance_base
+  let employeesQuery = `SELECT id, name, employee_code, base_salary, commission_rate, insurance_rate, insurance_base, sales_type
      FROM employees WHERE status = 'ACTIVE'`;
+  const policy = await loadCommissionPolicy(c.env.DB);
   const binds: unknown[] = [];
   if (body.employee_ids?.length) {
     employeesQuery += ` AND id IN (${body.employee_ids.map(() => '?').join(',')})`;
@@ -279,6 +311,7 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
       commission_rate: number;
       insurance_rate: number;
       insurance_base: number;
+      sales_type: string;
     }>();
 
   const calculated = [];
@@ -301,6 +334,7 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
       month,
       settings.standard_work_days,
       other,
+      policy,
     );
     calculated.push(row);
 
@@ -313,8 +347,8 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
            present_days, paid_leave_days, unpaid_leave_days, absent_days, paid_days,
            base_salary_paid, revenue, commission_rate, commission, gross_income,
            insurance_base, insurance_rate, social_insurance, other_deductions, net_salary,
-           status, calculated_at, locked_at, locked_by, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CALCULATED', ?, NULL, NULL, ?, ?)
+           status, calculated_at, locked_at, locked_by, created_at, updated_at, kpi_bonus
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CALCULATED', ?, NULL, NULL, ?, ?, ?)
          ON CONFLICT(employee_id, year, month) DO UPDATE SET
            base_salary = excluded.base_salary,
            standard_work_days = excluded.standard_work_days,
@@ -327,6 +361,7 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
            revenue = excluded.revenue,
            commission_rate = excluded.commission_rate,
            commission = excluded.commission,
+           kpi_bonus = excluded.kpi_bonus,
            gross_income = excluded.gross_income,
            insurance_base = excluded.insurance_base,
            insurance_rate = excluded.insurance_rate,
@@ -363,6 +398,7 @@ payrollRoutes.post('/calculate', requireRole('ADMIN'), async (c) => {
           now,
           now,
           now,
+          row.kpiBonus,
         )
         .run();
     }

@@ -5,6 +5,8 @@ import { writeAuditLog, jsonError } from '../lib/audit';
 import { getSettings, setSetting } from '../lib/settings';
 import { parseYearMonth } from '../lib/time';
 import { authMiddleware, requireRole } from '../middleware/auth';
+import { loadCommissionPolicy, saveCommissionPolicy } from '../lib/commission';
+import { CUSTOMER_SOURCES, parsePolicy } from '../../shared/CommissionTierService';
 
 export const settingsRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
 export const reportRoutes = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -151,4 +153,42 @@ auditRoutes.get('/', requireRole('ADMIN'), async (c) => {
     .all();
 
   return c.json({ data: results ?? [], total: totalRow?.cnt ?? 0, page, limit });
+});
+
+/** Chính sách hoa hồng theo mốc và thưởng KPI (Admin sửa được). */
+settingsRoutes.get('/commission-policy', requireRole('ADMIN'), async (c) => {
+  return c.json({ data: await loadCommissionPolicy(c.env.DB) });
+});
+
+settingsRoutes.put('/commission-policy', requireRole('ADMIN'), async (c) => {
+  const rate = z.number().min(0).max(100);
+  const three = z.tuple([rate, rate, rate]);
+  const money = z.number().min(0).max(1e13);
+  const schema = z.object({
+    thresholds: z.tuple([money, money]).refine((t) => t[0] > 0 && t[0] < t[1], 'Mốc 1 phải nhỏ hơn mốc 2'),
+    offline_rates: three,
+    ctv_rates: z.object(Object.fromEntries(CUSTOMER_SOURCES.map((s) => [s, three])) as Record<(typeof CUSTOMER_SOURCES)[number], typeof three>),
+    ctv_unknown_source: z.enum(CUSTOMER_SOURCES),
+    kpi_min: money,
+    kpi_bonuses: z.tuple([money, money, money]),
+    kpi_applies_to: z.array(z.enum(['OFFLINE', 'CTV'])),
+  });
+  let body: z.infer<typeof schema>;
+  try {
+    body = schema.parse(await c.req.json());
+  } catch (e) {
+    return jsonError('Chính sách không hợp lệ', 400, e);
+  }
+  const before = await loadCommissionPolicy(c.env.DB);
+  const policy = parsePolicy(body);
+  await saveCommissionPolicy(c.env.DB, policy, c.get('user').id);
+  await writeAuditLog(c.env.DB, {
+    userId: c.get('user').id,
+    action: 'UPDATE_SETTINGS',
+    targetType: 'settings',
+    targetId: 'commission_policy',
+    ip: c.get('clientIp'),
+    metadata: { before, after: policy },
+  });
+  return c.json({ data: policy });
 });

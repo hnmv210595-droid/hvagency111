@@ -18,6 +18,8 @@ const employeeSchema = z.object({
   start_date: z.string().max(20).optional().nullable(),
   base_salary: z.number().min(0),
   commission_rate: z.number().min(0).max(100),
+  /** NONE = % cố định (commission_rate), OFFLINE / CTV = % theo mốc doanh thu (Cài đặt → Chính sách hoa hồng). */
+  sales_type: z.enum(['NONE', 'OFFLINE', 'CTV']).optional(),
   insurance_rate: z.number().min(0).max(100).optional(),
   insurance_base: z.number().min(0).optional(),
   password: z.string().min(8).max(200).optional(),
@@ -117,8 +119,8 @@ employeeRoutes.post('/', requireRole('ADMIN'), async (c) => {
       c.env.DB.prepare(
         `INSERT INTO employees (
            id, employee_code, name, username, email, phone, department, position, start_date,
-           base_salary, commission_rate, insurance_rate, insurance_base, status, user_id, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`,
+           base_salary, commission_rate, insurance_rate, insurance_base, status, user_id, created_at, updated_at, sales_type
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?)`,
       ).bind(
         employeeId,
         body.employee_code.trim(),
@@ -136,6 +138,7 @@ employeeRoutes.post('/', requireRole('ADMIN'), async (c) => {
         userId,
         now,
         now,
+        body.sales_type ?? 'NONE',
       ),
     ]);
   } catch (e) {
@@ -173,6 +176,7 @@ employeeRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
       insurance_rate: number;
       insurance_base: number;
       status: string;
+      sales_type: string;
     }>();
   if (!existing) return jsonError('Not found', 404);
 
@@ -194,7 +198,7 @@ employeeRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
        employee_code = ?, name = ?, username = ?, email = ?, phone = ?,
        department = ?, position = ?, start_date = ?,
        base_salary = ?, commission_rate = ?, insurance_rate = ?, insurance_base = ?,
-       status = ?, updated_at = ?
+       status = ?, updated_at = ?, sales_type = ?
      WHERE id = ?`,
   )
     .bind(
@@ -212,6 +216,7 @@ employeeRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
       body.insurance_base ?? existing.insurance_base,
       status,
       now,
+      body.sales_type ?? existing.sales_type ?? 'NONE',
       id,
     )
     .run();
@@ -227,6 +232,7 @@ employeeRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
   const salaryChanged =
     existing.base_salary !== body.base_salary ||
     existing.commission_rate !== body.commission_rate ||
+    (body.sales_type != null && existing.sales_type !== body.sales_type) ||
     existing.insurance_rate !== (body.insurance_rate ?? existing.insurance_rate) ||
     existing.insurance_base !== (body.insurance_base ?? existing.insurance_base);
 
@@ -240,6 +246,7 @@ employeeRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
       metadata: {
         base_salary: body.base_salary,
         commission_rate: body.commission_rate,
+        sales_type: body.sales_type,
         insurance_rate: body.insurance_rate,
         insurance_base: body.insurance_base,
       },

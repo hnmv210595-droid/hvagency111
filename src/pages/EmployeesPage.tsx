@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import type { Employee } from '@shared/types';
+import { SALES_TYPE_LABELS, type SalesType } from '@shared/CommissionTierService';
 
 const emptyForm = {
   employee_code: '',
@@ -28,6 +29,7 @@ const emptyForm = {
   start_date: '',
   base_salary: 0,
   commission_rate: 0,
+  sales_type: 'NONE' as SalesType,
   insurance_rate: 0,
   insurance_base: 0,
   password: '',
@@ -89,6 +91,7 @@ export function EmployeesPage() {
       start_date: emp.start_date ?? '',
       base_salary: emp.base_salary,
       commission_rate: emp.commission_rate,
+      sales_type: (emp.sales_type ?? 'NONE') as SalesType,
       insurance_rate: emp.insurance_rate,
       insurance_base: emp.insurance_base,
       password: '',
@@ -227,7 +230,9 @@ export function EmployeesPage() {
                   </td>
                   <td className="px-3 py-2">{emp.department || '—'}</td>
                   <td className="px-3 py-2">{formatVnd(emp.base_salary)}</td>
-                  <td className="px-3 py-2">{emp.commission_rate}%</td>
+                  <td className="px-3 py-2">
+                    {emp.sales_type === 'OFFLINE' ? 'Offline · theo mốc' : emp.sales_type === 'CTV' ? 'CTV · theo mốc' : `${emp.commission_rate}%`}
+                  </td>
                   <td className="px-3 py-2">
                     <Badge tone={emp.status === 'ACTIVE' ? 'success' : 'danger'}>{emp.status}</Badge>
                   </td>
@@ -310,7 +315,20 @@ export function EmployeesPage() {
             />
           </div>
           <div>
-            <Label>% doanh thu</Label>
+            <Label>Cách tính hoa hồng</Label>
+            <Select
+              value={form.sales_type}
+              onChange={(e) => setForm((f) => ({ ...f, sales_type: e.target.value as SalesType }))}
+            >
+              {Object.entries(SALES_TYPE_LABELS).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label>% doanh thu{form.sales_type !== 'NONE' ? ' (không dùng khi tính theo mốc)' : ''}</Label>
             <Input
               type="number"
               step="0.01"

@@ -21,17 +21,19 @@ export const DEFAULT_AUTOPAY_METRIC: AutopayMetric = 'SERVICE_FEE';
 export interface AutopayCustomer {
   customerCode: string;
   name: string;
+  /** Nguồn khách bên AutoPay (SELF, COMPANY_ADS, COMPANY_DATA, REFERRAL) hoặc null. */
+  source?: string | null;
   depositCount: number;
   convertedAmountVnd: number;
   serviceFeeVnd: number;
   totalPaymentVnd: number;
 }
-export interface AutopayEmployee extends Omit<AutopayCustomer, 'customerCode' | 'name'> {
+export interface AutopayEmployee extends Omit<AutopayCustomer, 'customerCode' | 'name' | 'source'> {
   employeeCode: string;
   customers: AutopayCustomer[];
 }
 
-export function metricValue(row: Omit<AutopayCustomer, 'customerCode' | 'name'>, metric: AutopayMetric): number {
+export function metricValue(row: Omit<AutopayCustomer, 'customerCode' | 'name' | 'source'>, metric: AutopayMetric): number {
   if (metric === 'CONVERTED') return row.convertedAmountVnd;
   if (metric === 'TOTAL_PAYMENT') return row.totalPaymentVnd;
   return row.serviceFeeVnd;
@@ -68,7 +70,13 @@ export function planAutopaySync(
     ...rest,
     detail: JSON.stringify({
       metric,
-      customers: customers.map((c) => ({ code: c.customerCode, name: c.name, deposits: c.depositCount, amount: metricValue(c, metric) })),
+      customers: customers.map((c) => ({
+        code: c.customerCode,
+        name: c.name,
+        source: c.source ?? null,
+        deposits: c.depositCount,
+        amount: metricValue(c, metric),
+      })),
     }),
   }));
   return { items, unmatched };

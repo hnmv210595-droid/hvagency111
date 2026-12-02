@@ -8,9 +8,11 @@ import {
   Label,
   LoadingState,
   PageHeader,
+  Select,
 } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import type { SystemSettings } from '@shared/types';
+import { CUSTOMER_SOURCES, SOURCE_LABELS, type CommissionPolicy } from '@shared/CommissionTierService';
 
 export function SettingsPage() {
   const toast = useToast();
@@ -141,6 +143,7 @@ export function SettingsPage() {
           Quy tắc lương/BHXH chỉ áp dụng theo cấu hình Admin — không phải tư vấn pháp lý.
         </p>
       </Card>
+      <CommissionPolicyCard />
       <AutopayCard />
     </div>
   );
@@ -220,4 +223,148 @@ function AutopayCard() {
       </div>
     </Card>
   );
+}
+
+/** Chính sách hoa hồng theo mốc doanh thu và thưởng KPI (nhân viên Offline / CTV). */
+function CommissionPolicyCard() {
+  const toast = useToast();
+  const [p, setP] = useState<CommissionPolicy | null>(null);
+
+  useEffect(() => {
+    api<{ data: CommissionPolicy }>('/api/settings/commission-policy')
+      .then((res) => setP(res.data))
+      .catch((e) => toast.push(e instanceof Error ? e.message : 'Lỗi tải chính sách', 'error'));
+  }, []);
+
+  if (!p) return null;
+  const num = (v: string) => (v === '' ? 0 : Number(v));
+  const tiers = [
+    `Đến ${formatM(p.thresholds[0])}`,
+    `${formatM(p.thresholds[0])} – ${formatM(p.thresholds[1])}`,
+    `Trên ${formatM(p.thresholds[1])}`,
+  ];
+  const setThree = (arr: [number, number, number], i: number, v: number): [number, number, number] => {
+    const next = [...arr] as [number, number, number];
+    next[i] = v;
+    return next;
+  };
+
+  async function onSave(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const res = await api<{ data: CommissionPolicy }>('/api/settings/commission-policy', { method: 'PUT', json: p });
+      setP(res.data);
+      toast.push('Đã lưu chính sách hoa hồng', 'success');
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : 'Lỗi lưu', 'error');
+    }
+  }
+
+  const cell = 'w-20 rounded-md border border-line bg-white/70 px-2 py-1 text-right dark:border-brand-800 dark:bg-brand-950/40';
+  return (
+    <Card className="mt-6" title="Chính sách hoa hồng theo mốc và thưởng KPI">
+      <form className="space-y-5 text-sm" onSubmit={onSave}>
+        <p className="text-muted dark:text-brand-300">
+          Áp dụng cho nhân viên chọn cách tính "Offline" hoặc "CTV" ở trang Nhân viên. Doanh thu tính hoa hồng = phí dịch vụ − chi phí, tổng
+          trong tháng. Đạt mốc nào thì áp % mốc đó cho toàn bộ doanh thu tháng.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>Mốc 1 (VNĐ, tính cả mốc)</Label>
+            <Input type="number" min={1} value={p.thresholds[0]} onChange={(e) => setP({ ...p, thresholds: [num(e.target.value), p.thresholds[1]] })} />
+          </div>
+          <div>
+            <Label>Mốc 2 (VNĐ, tính cả mốc)</Label>
+            <Input type="number" min={1} value={p.thresholds[1]} onChange={(e) => setP({ ...p, thresholds: [p.thresholds[0], num(e.target.value)] })} />
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs uppercase text-muted">
+              <tr>
+                <th className="py-1 pr-3">% hoa hồng</th>
+                {tiers.map((t) => (
+                  <th key={t} className="py-1 pr-3 text-right">
+                    {t}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-t border-line dark:border-brand-800">
+                <td className="py-1 pr-3 font-medium">Nhân viên offline</td>
+                {p.offline_rates.map((v, i) => (
+                  <td key={i} className="py-1 pr-3 text-right">
+                    <input className={cell} type="number" step="0.1" min={0} max={100} value={v} onChange={(e) => setP({ ...p, offline_rates: setThree(p.offline_rates, i, num(e.target.value)) })} />
+                  </td>
+                ))}
+              </tr>
+              {CUSTOMER_SOURCES.map((src) => (
+                <tr key={src} className="border-t border-line dark:border-brand-800">
+                  <td className="py-1 pr-3">CTV · {SOURCE_LABELS[src]}</td>
+                  {p.ctv_rates[src].map((v, i) => (
+                    <td key={i} className="py-1 pr-3 text-right">
+                      <input
+                        className={cell}
+                        type="number"
+                        step="0.1"
+                        min={0}
+                        max={100}
+                        value={v}
+                        onChange={(e) => setP({ ...p, ctv_rates: { ...p.ctv_rates, [src]: setThree(p.ctv_rates[src], i, num(e.target.value)) } })}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              <tr className="border-t border-line dark:border-brand-800">
+                <td className="py-1 pr-3 font-medium">Thưởng KPI (VNĐ)</td>
+                {p.kpi_bonuses.map((v, i) => (
+                  <td key={i} className="py-1 pr-3 text-right">
+                    <input className={`${cell} w-28`} type="number" min={0} value={v} onChange={(e) => setP({ ...p, kpi_bonuses: setThree(p.kpi_bonuses, i, num(e.target.value)) })} />
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>Doanh thu tối thiểu để có thưởng KPI (VNĐ)</Label>
+            <Input type="number" min={0} value={p.kpi_min} onChange={(e) => setP({ ...p, kpi_min: num(e.target.value) })} />
+          </div>
+          <div>
+            <Label>Khách CTV chưa chọn nguồn thì tính theo</Label>
+            <Select value={p.ctv_unknown_source} onChange={(e) => setP({ ...p, ctv_unknown_source: e.target.value as CommissionPolicy['ctv_unknown_source'] })}>
+              {CUSTOMER_SOURCES.map((src) => (
+                <option key={src} value={src}>
+                  {SOURCE_LABELS[src]}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-4">
+          <span className="text-muted">Thưởng KPI cho:</span>
+          {(['OFFLINE', 'CTV'] as const).map((t) => (
+            <label key={t} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={p.kpi_applies_to.includes(t)}
+                onChange={(e) =>
+                  setP({ ...p, kpi_applies_to: e.target.checked ? [...p.kpi_applies_to.filter((x) => x !== t), t] : p.kpi_applies_to.filter((x) => x !== t) })
+                }
+              />
+              {t === 'OFFLINE' ? 'Nhân viên offline' : 'CTV'}
+            </label>
+          ))}
+        </div>
+        <Button type="submit">Lưu chính sách</Button>
+      </form>
+    </Card>
+  );
+}
+
+function formatM(v: number): string {
+  return `${(v / 1_000_000).toLocaleString('vi-VN')}tr`;
 }
