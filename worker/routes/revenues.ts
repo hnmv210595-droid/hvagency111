@@ -8,6 +8,7 @@ import { authMiddleware, requireRole } from '../middleware/auth';
 import { setSetting } from '../lib/settings';
 import {
   AUTOPAY_KEY_SETTING,
+  AUTOPAY_URL_SETTING,
   AutopaySyncError,
   autopayConfig,
   syncAutopayRevenue,
@@ -188,14 +189,15 @@ revenueRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
 
 /** Kết nối TwoDigital AutoPay: trạng thái (không bao giờ trả khóa). */
 revenueRoutes.get('/autopay', requireRole('ADMIN'), async (c) => {
-  const { key, metric } = await autopayConfig(c.env.DB);
+  const { key, url, metric } = await autopayConfig(c.env.DB);
   const last = await c.env.DB.prepare('SELECT MAX(autopay_synced_at) AS at FROM revenues').first<{ at: string | null }>();
-  return c.json({ data: { configured: Boolean(key), connected: Boolean(c.env.AUTOPAY), metric, last_synced_at: last?.at ?? null } });
+  return c.json({ data: { configured: Boolean(key), url, metric, last_synced_at: last?.at ?? null } });
 });
 
 revenueRoutes.put('/autopay', requireRole('ADMIN'), async (c) => {
   const schema = z.object({
-    key: z.string().trim().regex(/^tdhr_[A-Za-z0-9_-]{20,100}$/),
+    key: z.string().trim().regex(/^tdhr_[A-Za-z0-9_-]{20,100}$/).optional(),
+    url: z.string().trim().url().startsWith('https://').max(200).optional(),
   });
   let body: z.infer<typeof schema>;
   try {
@@ -204,14 +206,15 @@ revenueRoutes.put('/autopay', requireRole('ADMIN'), async (c) => {
     return jsonError('Khóa kết nối không đúng định dạng (bắt đầu bằng tdhr_)', 400, e);
   }
   const userId = c.get('user').id;
-  await setSetting(c.env.DB, AUTOPAY_KEY_SETTING, body.key, userId);
+  if (body.key) await setSetting(c.env.DB, AUTOPAY_KEY_SETTING, body.key, userId);
+  if (body.url) await setSetting(c.env.DB, AUTOPAY_URL_SETTING, body.url.replace(/\/+$/, ''), userId);
   await writeAuditLog(c.env.DB, {
     userId,
     action: 'UPDATE_SETTINGS',
     targetType: 'settings',
     targetId: 'autopay',
     ip: c.get('clientIp'),
-    metadata: { key_changed: true },
+    metadata: { key_changed: Boolean(body.key), url: body.url },
   });
   return c.json({ ok: true });
 });

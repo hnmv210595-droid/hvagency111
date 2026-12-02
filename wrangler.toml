@@ -1,7 +1,8 @@
 name = "hvagency111"
 compatibility_date = "2025-03-01"
 main = "worker/index.ts"
-compatibility_flags = ["nodejs_compat"]
+# global_fetch_strictly_public: gọi sang AutoPay (cũng trên workers.dev) qua Internet công khai.
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
 [assets]
 not_found_handling = "single-page-application"
@@ -13,11 +14,6 @@ binding = "DB"
 database_name = "hv-agency"
 database_id = "696b58d1-61f6-4eb4-9b93-b33587bef7c9"
 migrations_dir = "migrations"
-
-# Lấy doanh thu theo nhân viên sale từ TwoDigital AutoPay (cùng tài khoản Cloudflare).
-[[services]]
-binding = "AUTOPAY"
-service = "twodigital-api"
 
 # Mỗi giờ đồng bộ doanh thu AutoPay.
 [triggers]

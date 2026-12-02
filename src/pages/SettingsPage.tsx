@@ -149,7 +149,7 @@ export function SettingsPage() {
 /** Kết nối TwoDigital AutoPay: khách của sale nào bên AutoPay thì doanh thu tính cho nhân viên đó. */
 function AutopayCard() {
   const toast = useToast();
-  const [status, setStatus] = useState<{ configured: boolean; connected: boolean; metric: string; last_synced_at: string | null } | null>(null);
+  const [status, setStatus] = useState<{ configured: boolean; url: string; metric: string; last_synced_at: string | null } | null>(null);
   const [key, setKey] = useState('');
 
   async function load() {
@@ -163,7 +163,7 @@ function AutopayCard() {
     void load();
   }, []);
 
-  async function save(body: { key: string }) {
+  async function save(body: { key?: string; url?: string }) {
     try {
       await api('/api/revenues/autopay', { method: 'PUT', json: body });
       toast.push('Đã lưu kết nối AutoPay', 'success');
@@ -187,7 +187,6 @@ function AutopayCard() {
           Trạng thái:{' '}
           {status.configured ? <b className="text-success">đã nhập khóa</b> : <b>chưa nhập khóa</b>}
           {status.last_synced_at ? ` · đồng bộ lần cuối ${status.last_synced_at.replace('T', ' ')}` : ''}
-          {!status.connected ? ' · chưa có service binding AUTOPAY' : ''}
         </p>
         <form
           className="flex flex-col gap-2 sm:flex-row sm:items-end"
@@ -201,6 +200,22 @@ function AutopayCard() {
             <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="tdhr_..." required />
           </div>
           <Button type="submit">{status.configured ? 'Thay khóa' : 'Lưu khóa'}</Button>
+        </form>
+        <form
+          className="flex flex-col gap-2 sm:flex-row sm:items-end"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const url = String(new FormData(e.currentTarget).get('url') ?? '').trim();
+            void save({ url });
+          }}
+        >
+          <div className="flex-1">
+            <Label>Địa chỉ AutoPay (Admin Panel)</Label>
+            <Input key={status.url} name="url" type="url" defaultValue={status.url} required />
+          </div>
+          <Button type="submit" variant="secondary">
+            Lưu địa chỉ
+          </Button>
         </form>
       </div>
     </Card>

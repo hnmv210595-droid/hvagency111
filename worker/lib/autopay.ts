@@ -9,6 +9,9 @@ import { nowInTimezone } from './time';
  */
 export const AUTOPAY_SOURCE = 'TWODIGITAL_AUTOPAY';
 export const AUTOPAY_KEY_SETTING = 'autopay_sync_key';
+export const AUTOPAY_URL_SETTING = 'autopay_url';
+/** Admin Panel AutoPay (chuyển tiếp /integrations/ sang API Worker). Đổi được trong Cài đặt. */
+export const DEFAULT_AUTOPAY_URL = 'https://twodigital-admin.hnmv210595.workers.dev';
 
 export const AUTOPAY_METRICS = ['SERVICE_FEE', 'CONVERTED', 'TOTAL_PAYMENT'] as const;
 export type AutopayMetric = (typeof AUTOPAY_METRICS)[number];
@@ -77,9 +80,13 @@ async function readSetting(db: D1Database, key: string): Promise<string | null> 
 }
 
 /** Doanh thu AutoPay = phí dịch vụ (người dùng xác nhận 2026-12-02: hoa hồng = (phí dịch vụ − chi phí) × %). */
-export async function autopayConfig(db: D1Database): Promise<{ key: string | null; metric: AutopayMetric }> {
-  const key = await readSetting(db, AUTOPAY_KEY_SETTING);
-  return { key: key && key.trim() ? key.trim() : null, metric: DEFAULT_AUTOPAY_METRIC };
+export async function autopayConfig(db: D1Database): Promise<{ key: string | null; url: string; metric: AutopayMetric }> {
+  const [key, url] = await Promise.all([readSetting(db, AUTOPAY_KEY_SETTING), readSetting(db, AUTOPAY_URL_SETTING)]);
+  return {
+    key: key && key.trim() ? key.trim() : null,
+    url: (url && url.trim() ? url.trim() : DEFAULT_AUTOPAY_URL).replace(/\/+$/, ''),
+    metric: DEFAULT_AUTOPAY_METRIC,
+  };
 }
 
 export interface SyncResult {
@@ -97,15 +104,19 @@ export class AutopaySyncError extends Error {}
 /** Lấy số từ AutoPay qua service binding và ghi vào revenues. Kỳ lương đã khóa thì bỏ qua. */
 export async function syncAutopayRevenue(env: Env, year: number, month: number): Promise<SyncResult> {
   const db = env.DB;
-  const { key, metric } = await autopayConfig(db);
+  const { key, url, metric } = await autopayConfig(db);
   if (!key) throw new AutopaySyncError('Chưa nhập khóa kết nối AutoPay trong Cài đặt');
-  if (!env.AUTOPAY) throw new AutopaySyncError('Chưa cấu hình kết nối tới AutoPay (service binding AUTOPAY)');
 
-  const res = await env.AUTOPAY.fetch(
-    new Request(`https://autopay.internal/integrations/hr/sales-revenue?year=${year}&month=${month}`, {
-      headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
-    }),
-  );
+  // Có service binding AUTOPAY thì gọi thẳng API Worker; không thì gọi qua địa chỉ Admin Panel AutoPay.
+  const req = new Request(`${env.AUTOPAY ? 'https://autopay.internal' : url}/integrations/hr/sales-revenue?year=${year}&month=${month}`, {
+    headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
+  });
+  let res: Response;
+  try {
+    res = env.AUTOPAY ? await env.AUTOPAY.fetch(req) : await fetch(req);
+  } catch (e) {
+    throw new AutopaySyncError(`Không kết nối được AutoPay (${url}): ${String(e)}`);
+  }
   if (res.status === 401) throw new AutopaySyncError('Khóa kết nối AutoPay không đúng hoặc đã bị thay');
   if (!res.ok) throw new AutopaySyncError(`AutoPay trả lỗi ${res.status}`);
   const body = (await res.json()) as { employees?: AutopayEmployee[] };

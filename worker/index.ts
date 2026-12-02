@@ -64,7 +64,7 @@ export default {
   /** Mỗi giờ: đồng bộ doanh thu AutoPay tháng hiện tại; ngày 1–3 đồng bộ thêm tháng trước để chốt số. */
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const { key } = await autopayConfig(env.DB);
-    if (!key || !env.AUTOPAY) return;
+    if (!key) return;
     const now = nowInTimezone();
     const year = Number(now.slice(0, 4));
     const month = Number(now.slice(5, 7));
