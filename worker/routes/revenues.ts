@@ -141,52 +141,6 @@ revenueRoutes.post('/', requireRole('ADMIN'), async (c) => {
   return c.json({ data: row }, 201);
 });
 
-revenueRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
-  const id = c.req.param('id');
-  const schema = z.object({
-    amount: z.number().min(0),
-    cost: z.number().min(0).optional(),
-    cost_note: z.string().max(500).nullable().optional(),
-    note: z.string().max(500).nullable().optional(),
-  });
-  let body: z.infer<typeof schema>;
-  try {
-    body = schema.parse(await c.req.json());
-  } catch (e) {
-    return jsonError('Invalid input', 400, e);
-  }
-
-  const existing = await c.env.DB.prepare('SELECT id FROM revenues WHERE id = ?')
-    .bind(id)
-    .first();
-  if (!existing) return jsonError('Not found', 404);
-
-  await c.env.DB.prepare(
-    `UPDATE revenues SET
-       manual_amount = ?1,
-       cost_amount = COALESCE(?2, cost_amount),
-       cost_note = CASE WHEN ?2 IS NULL THEN cost_note ELSE ?3 END,
-       amount = MAX(0, ?1 + autopay_amount - COALESCE(?2, cost_amount)),
-       note = ?4,
-       updated_at = ?5
-     WHERE id = ?6`,
-  )
-    .bind(body.amount, body.cost ?? null, body.cost_note ?? null, body.note ?? null, nowInTimezone(), id)
-    .run();
-
-  await writeAuditLog(c.env.DB, {
-    userId: c.get('user').id,
-    action: 'UPDATE_REVENUE',
-    targetType: 'revenue',
-    targetId: id,
-    ip: c.get('clientIp'),
-    metadata: body,
-  });
-
-  const row = await c.env.DB.prepare('SELECT * FROM revenues WHERE id = ?').bind(id).first();
-  return c.json({ data: row });
-});
-
 /** Kết nối TwoDigital AutoPay: trạng thái (không bao giờ trả khóa). */
 revenueRoutes.get('/autopay', requireRole('ADMIN'), async (c) => {
   const { key, url, metric } = await autopayConfig(c.env.DB);
@@ -243,4 +197,51 @@ revenueRoutes.post('/sync-autopay', requireRole('ADMIN'), async (c) => {
     if (e instanceof AutopaySyncError) return jsonError(e.message, 400);
     throw e;
   }
+});
+
+// Đặt sau /autopay để PUT /autopay không bị bắt nhầm vào /:id.
+revenueRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
+  const id = c.req.param('id');
+  const schema = z.object({
+    amount: z.number().min(0),
+    cost: z.number().min(0).optional(),
+    cost_note: z.string().max(500).nullable().optional(),
+    note: z.string().max(500).nullable().optional(),
+  });
+  let body: z.infer<typeof schema>;
+  try {
+    body = schema.parse(await c.req.json());
+  } catch (e) {
+    return jsonError('Invalid input', 400, e);
+  }
+
+  const existing = await c.env.DB.prepare('SELECT id FROM revenues WHERE id = ?')
+    .bind(id)
+    .first();
+  if (!existing) return jsonError('Not found', 404);
+
+  await c.env.DB.prepare(
+    `UPDATE revenues SET
+       manual_amount = ?1,
+       cost_amount = COALESCE(?2, cost_amount),
+       cost_note = CASE WHEN ?2 IS NULL THEN cost_note ELSE ?3 END,
+       amount = MAX(0, ?1 + autopay_amount - COALESCE(?2, cost_amount)),
+       note = ?4,
+       updated_at = ?5
+     WHERE id = ?6`,
+  )
+    .bind(body.amount, body.cost ?? null, body.cost_note ?? null, body.note ?? null, nowInTimezone(), id)
+    .run();
+
+  await writeAuditLog(c.env.DB, {
+    userId: c.get('user').id,
+    action: 'UPDATE_REVENUE',
+    targetType: 'revenue',
+    targetId: id,
+    ip: c.get('clientIp'),
+    metadata: body,
+  });
+
+  const row = await c.env.DB.prepare('SELECT * FROM revenues WHERE id = ?').bind(id).first();
+  return c.json({ data: row });
 });
