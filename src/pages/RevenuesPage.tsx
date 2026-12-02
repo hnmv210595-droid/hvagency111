@@ -27,6 +27,8 @@ interface RevenueRow {
   amount: number;
   manual_amount?: number;
   autopay_amount?: number;
+  cost_amount?: number;
+  cost_note?: string | null;
   autopay_detail?: string | null;
   autopay_synced_at?: string | null;
   note: string | null;
@@ -61,6 +63,8 @@ export function RevenuesPage() {
     year,
     month,
     amount: 0,
+    cost: 0,
+    cost_note: '',
     note: '',
   });
 
@@ -120,6 +124,9 @@ export function RevenuesPage() {
           year: Number(form.year),
           month: Number(form.month),
           amount: Number(form.amount),
+          cost: Number(form.cost),
+          cost_note: form.cost_note || null,
+          note: form.note || null,
         },
       });
       toast.push('Đã lưu doanh thu', 'success');
@@ -134,7 +141,7 @@ export function RevenuesPage() {
     <div>
       <PageHeader
         title="Doanh thu"
-        description="Doanh thu theo tháng (nhập tay + tự đồng bộ từ TwoDigital AutoPay mỗi giờ) — dùng để tính hoa hồng"
+        description="Doanh thu tính hoa hồng = nhập tay + phí dịch vụ AutoPay (tự đồng bộ mỗi giờ) − chi phí (ads...). Hoa hồng = doanh thu × % DT"
         actions={
           <div className="flex gap-2">
             {user?.role === 'ADMIN' ? (
@@ -145,11 +152,11 @@ export function RevenuesPage() {
             {user?.role === 'ADMIN' ? (
               <Button
                 onClick={() => {
-                  setForm((f) => ({ ...f, year: period.year, month: period.month }));
+                  setForm({ employee_id: '', year: period.year, month: period.month, amount: 0, cost: 0, cost_note: '', note: '' });
                   setOpen(true);
                 }}
               >
-                Nhập doanh thu
+                Nhập doanh thu, chi phí
               </Button>
             ) : null}
             <Select
@@ -178,11 +185,13 @@ export function RevenuesPage() {
               {user?.role === 'ADMIN' ? <th className="px-3 py-2">Nhân viên</th> : null}
               <th className="px-3 py-2">Kỳ</th>
               <th className="px-3 py-2">Nhập tay</th>
-              <th className="px-3 py-2">AutoPay</th>
-              <th className="px-3 py-2">Tổng doanh thu</th>
+              <th className="px-3 py-2">Phí DV AutoPay</th>
+              <th className="px-3 py-2">Chi phí</th>
+              <th className="px-3 py-2">DT tính HH</th>
               <th className="px-3 py-2">% DT</th>
               <th className="px-3 py-2">Hoa hồng ước tính</th>
               <th className="px-3 py-2">Ghi chú</th>
+              {user?.role === 'ADMIN' ? <th className="px-3 py-2" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -200,10 +209,35 @@ export function RevenuesPage() {
                   <td className="px-3 py-2" title={autopayTooltip(row.autopay_detail)}>
                     {formatVnd(row.autopay_amount ?? 0)}
                   </td>
+                  <td className="px-3 py-2" title={row.cost_note ?? undefined}>
+                    {formatVnd(row.cost_amount ?? 0)}
+                  </td>
                   <td className="px-3 py-2 font-medium">{formatVnd(row.amount)}</td>
                   <td className="px-3 py-2">{row.commission_rate ?? 0}%</td>
                   <td className="px-3 py-2">{formatVnd(commission)}</td>
                   <td className="px-3 py-2">{row.note || '—'}</td>
+                  {user?.role === 'ADMIN' ? (
+                    <td className="px-3 py-2 text-right">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setForm({
+                            employee_id: row.employee_id,
+                            year: row.year,
+                            month: row.month,
+                            amount: row.manual_amount ?? 0,
+                            cost: row.cost_amount ?? 0,
+                            cost_note: row.cost_note ?? '',
+                            note: row.note ?? '',
+                          });
+                          setOpen(true);
+                        }}
+                      >
+                        Sửa
+                      </Button>
+                    </td>
+                  ) : null}
                 </tr>
               );
             })}
@@ -211,7 +245,7 @@ export function RevenuesPage() {
         </Table>
       ) : null}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Nhập doanh thu">
+      <Modal open={open} onClose={() => setOpen(false)} title="Doanh thu và chi phí">
         <form className="space-y-3" onSubmit={onSubmit}>
           <div>
             <Label>Nhân viên</Label>
@@ -257,6 +291,19 @@ export function RevenuesPage() {
               onChange={(e) => setForm((f) => ({ ...f, amount: Number(e.target.value) }))}
               required
             />
+          </div>
+          <div>
+            <Label>Chi phí trong tháng (ads..., VNĐ)</Label>
+            <Input
+              type="number"
+              min={0}
+              value={form.cost}
+              onChange={(e) => setForm((f) => ({ ...f, cost: Number(e.target.value) }))}
+            />
+          </div>
+          <div>
+            <Label>Ghi chú chi phí</Label>
+            <Input value={form.cost_note} onChange={(e) => setForm((f) => ({ ...f, cost_note: e.target.value }))} placeholder="Ví dụ: ads Facebook 3.000.000" />
           </div>
           <div>
             <Label>Ghi chú</Label>

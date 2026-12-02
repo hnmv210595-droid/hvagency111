@@ -5,15 +5,14 @@ import { nowInTimezone } from './time';
 /**
  * Đồng bộ doanh thu từ TwoDigital AutoPay (web riêng). Khách của nhân viên sale nào bên AutoPay
  * thì doanh thu tính cho nhân viên đó, khớp theo mã nhân viên (không phân biệt hoa thường).
- * Phần AutoPay lưu ở revenues.autopay_amount; revenues.amount = manual_amount + autopay_amount.
+ * Phần AutoPay lưu ở revenues.autopay_amount; revenues.amount = MAX(0, manual_amount + autopay_amount − cost_amount).
  */
 export const AUTOPAY_SOURCE = 'TWODIGITAL_AUTOPAY';
 export const AUTOPAY_KEY_SETTING = 'autopay_sync_key';
-export const AUTOPAY_METRIC_SETTING = 'autopay_revenue_metric';
 
 export const AUTOPAY_METRICS = ['SERVICE_FEE', 'CONVERTED', 'TOTAL_PAYMENT'] as const;
 export type AutopayMetric = (typeof AUTOPAY_METRICS)[number];
-/** Số dùng làm doanh thu, theo xác nhận của người dùng. */
+/** Số dùng làm doanh thu: phí dịch vụ, theo xác nhận của người dùng (2026-12-02). */
 export const DEFAULT_AUTOPAY_METRIC: AutopayMetric = 'SERVICE_FEE';
 
 export interface AutopayCustomer {
@@ -77,10 +76,10 @@ async function readSetting(db: D1Database, key: string): Promise<string | null> 
   return row?.value ?? null;
 }
 
+/** Doanh thu AutoPay = phí dịch vụ (người dùng xác nhận 2026-12-02: hoa hồng = (phí dịch vụ − chi phí) × %). */
 export async function autopayConfig(db: D1Database): Promise<{ key: string | null; metric: AutopayMetric }> {
-  const [key, metricRaw] = await Promise.all([readSetting(db, AUTOPAY_KEY_SETTING), readSetting(db, AUTOPAY_METRIC_SETTING)]);
-  const metric = (AUTOPAY_METRICS as readonly string[]).includes(metricRaw ?? '') ? (metricRaw as AutopayMetric) : DEFAULT_AUTOPAY_METRIC;
-  return { key: key && key.trim() ? key.trim() : null, metric };
+  const key = await readSetting(db, AUTOPAY_KEY_SETTING);
+  return { key: key && key.trim() ? key.trim() : null, metric: DEFAULT_AUTOPAY_METRIC };
 }
 
 export interface SyncResult {
@@ -133,7 +132,7 @@ export async function syncAutopayRevenue(env: Env, year: number, month: number):
          VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?, ?)
          ON CONFLICT(employee_id, year, month) DO UPDATE SET
            autopay_amount = excluded.autopay_amount,
-           amount = revenues.manual_amount + excluded.autopay_amount,
+           amount = MAX(0, revenues.manual_amount + excluded.autopay_amount - revenues.cost_amount),
            autopay_detail = excluded.autopay_detail,
            autopay_synced_at = excluded.autopay_synced_at,
            updated_at = excluded.updated_at`,
@@ -146,7 +145,7 @@ export async function syncAutopayRevenue(env: Env, year: number, month: number):
   const lockedList = [...lockedIds];
   const excluded = [...keep, ...lockedList];
   const placeholders = excluded.map(() => '?').join(',');
-  const clearSql = `UPDATE revenues SET autopay_amount = 0, amount = manual_amount, autopay_detail = NULL, autopay_synced_at = ?, updated_at = ?
+  const clearSql = `UPDATE revenues SET autopay_amount = 0, amount = MAX(0, manual_amount - cost_amount), autopay_detail = NULL, autopay_synced_at = ?, updated_at = ?
      WHERE year = ? AND month = ? AND autopay_amount <> 0${excluded.length ? ` AND employee_id NOT IN (${placeholders})` : ''}`;
   stmts.push(db.prepare(clearSql).bind(now, now, year, month, ...excluded));
 

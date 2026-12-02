@@ -8,7 +8,6 @@ import {
   Label,
   LoadingState,
   PageHeader,
-  Select,
 } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import type { SystemSettings } from '@shared/types';
@@ -147,12 +146,6 @@ export function SettingsPage() {
   );
 }
 
-const METRIC_LABELS: Record<string, string> = {
-  SERVICE_FEE: 'Phí dịch vụ',
-  CONVERTED: 'Tiền nạp quy đổi VND (chưa gồm phí)',
-  TOTAL_PAYMENT: 'Tổng khách trả (tiền nạp + phí)',
-};
-
 /** Kết nối TwoDigital AutoPay: khách của sale nào bên AutoPay thì doanh thu tính cho nhân viên đó. */
 function AutopayCard() {
   const toast = useToast();
@@ -170,7 +163,7 @@ function AutopayCard() {
     void load();
   }, []);
 
-  async function save(body: { key?: string; metric?: string }) {
+  async function save(body: { key: string }) {
     try {
       await api('/api/revenues/autopay', { method: 'PUT', json: body });
       toast.push('Đã lưu kết nối AutoPay', 'success');
@@ -186,8 +179,9 @@ function AutopayCard() {
     <Card className="mt-6" title="Kết nối TwoDigital AutoPay">
       <div className="space-y-4 text-sm">
         <p className="text-muted dark:text-brand-300">
-          Bên AutoPay gán mỗi khách cho một mã nhân viên sale. Doanh thu của khách (đơn nạp hoàn thành trong tháng) được cộng vào
-          doanh thu của nhân viên có cùng mã ở đây, tự đồng bộ mỗi giờ.
+          Bên AutoPay gán mỗi khách cho một mã nhân viên sale. Phí dịch vụ của khách (đơn nạp hoàn thành trong tháng) được cộng vào
+          doanh thu của nhân viên có cùng mã ở đây, tự đồng bộ mỗi giờ. Hoa hồng = (phí dịch vụ − chi phí) × % DT; chi phí nhập ở
+          trang Doanh thu.
         </p>
         <p>
           Trạng thái:{' '}
@@ -208,16 +202,6 @@ function AutopayCard() {
           </div>
           <Button type="submit">{status.configured ? 'Thay khóa' : 'Lưu khóa'}</Button>
         </form>
-        <div>
-          <Label>Số dùng làm doanh thu</Label>
-          <Select value={status.metric} onChange={(e) => void save({ metric: e.target.value })}>
-            {Object.entries(METRIC_LABELS).map(([v, label]) => (
-              <option key={v} value={v}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </div>
       </div>
     </Card>
   );

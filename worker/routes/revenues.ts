@@ -8,8 +8,6 @@ import { authMiddleware, requireRole } from '../middleware/auth';
 import { setSetting } from '../lib/settings';
 import {
   AUTOPAY_KEY_SETTING,
-  AUTOPAY_METRIC_SETTING,
-  AUTOPAY_METRICS,
   AutopaySyncError,
   autopayConfig,
   syncAutopayRevenue,
@@ -67,12 +65,17 @@ revenueRoutes.get('/', async (c) => {
   return c.json({ data: results ?? [], total: totalRow?.cnt ?? 0, page, limit });
 });
 
-/** `amount` nhập tay là phần doanh thu nhập tay; tổng = nhập tay + phần đồng bộ từ AutoPay. */
+/**
+ * `amount` gửi lên là phần doanh thu nhập tay; `cost` là chi phí (ads...) trong tháng.
+ * Doanh thu tính hoa hồng = MAX(0, nhập tay + phí dịch vụ AutoPay − chi phí).
+ */
 const revenueSchema = z.object({
   employee_id: z.string().min(1),
   year: z.number().int().min(2000).max(2100),
   month: z.number().int().min(1).max(12),
   amount: z.number().min(0),
+  cost: z.number().min(0).default(0),
+  cost_note: z.string().max(500).nullable().optional(),
   note: z.string().max(500).nullable().optional(),
 });
 
@@ -90,15 +93,30 @@ revenueRoutes.post('/', requireRole('ADMIN'), async (c) => {
 
   try {
     await c.env.DB.prepare(
-      `INSERT INTO revenues (id, employee_id, year, month, amount, manual_amount, note, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO revenues (id, employee_id, year, month, amount, manual_amount, cost_amount, cost_note, note, created_at, updated_at)
+       VALUES (?, ?, ?, ?, MAX(0, ? - ?), ?, ?, ?, ?, ?, ?)
        ON CONFLICT(employee_id, year, month) DO UPDATE SET
          manual_amount = excluded.manual_amount,
-         amount = excluded.manual_amount + revenues.autopay_amount,
+         cost_amount = excluded.cost_amount,
+         cost_note = excluded.cost_note,
+         amount = MAX(0, excluded.manual_amount + revenues.autopay_amount - excluded.cost_amount),
          note = excluded.note,
          updated_at = excluded.updated_at`,
     )
-      .bind(id, body.employee_id, body.year, body.month, body.amount, body.amount, body.note ?? null, now, now)
+      .bind(
+        id,
+        body.employee_id,
+        body.year,
+        body.month,
+        body.amount,
+        body.cost,
+        body.amount,
+        body.cost,
+        body.cost_note ?? null,
+        body.note ?? null,
+        now,
+        now,
+      )
       .run();
   } catch (e) {
     return jsonError('Failed to save revenue', 400, String(e));
@@ -126,6 +144,8 @@ revenueRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
   const id = c.req.param('id');
   const schema = z.object({
     amount: z.number().min(0),
+    cost: z.number().min(0).optional(),
+    cost_note: z.string().max(500).nullable().optional(),
     note: z.string().max(500).nullable().optional(),
   });
   let body: z.infer<typeof schema>;
@@ -141,9 +161,16 @@ revenueRoutes.put('/:id', requireRole('ADMIN'), async (c) => {
   if (!existing) return jsonError('Not found', 404);
 
   await c.env.DB.prepare(
-    'UPDATE revenues SET manual_amount = ?, amount = ? + autopay_amount, note = ?, updated_at = ? WHERE id = ?',
+    `UPDATE revenues SET
+       manual_amount = ?1,
+       cost_amount = COALESCE(?2, cost_amount),
+       cost_note = CASE WHEN ?2 IS NULL THEN cost_note ELSE ?3 END,
+       amount = MAX(0, ?1 + autopay_amount - COALESCE(?2, cost_amount)),
+       note = ?4,
+       updated_at = ?5
+     WHERE id = ?6`,
   )
-    .bind(body.amount, body.amount, body.note ?? null, nowInTimezone(), id)
+    .bind(body.amount, body.cost ?? null, body.cost_note ?? null, body.note ?? null, nowInTimezone(), id)
     .run();
 
   await writeAuditLog(c.env.DB, {
@@ -168,8 +195,7 @@ revenueRoutes.get('/autopay', requireRole('ADMIN'), async (c) => {
 
 revenueRoutes.put('/autopay', requireRole('ADMIN'), async (c) => {
   const schema = z.object({
-    key: z.string().trim().regex(/^tdhr_[A-Za-z0-9_-]{20,100}$/).optional(),
-    metric: z.enum(AUTOPAY_METRICS).optional(),
+    key: z.string().trim().regex(/^tdhr_[A-Za-z0-9_-]{20,100}$/),
   });
   let body: z.infer<typeof schema>;
   try {
@@ -178,15 +204,14 @@ revenueRoutes.put('/autopay', requireRole('ADMIN'), async (c) => {
     return jsonError('Khóa kết nối không đúng định dạng (bắt đầu bằng tdhr_)', 400, e);
   }
   const userId = c.get('user').id;
-  if (body.key) await setSetting(c.env.DB, AUTOPAY_KEY_SETTING, body.key, userId);
-  if (body.metric) await setSetting(c.env.DB, AUTOPAY_METRIC_SETTING, body.metric, userId);
+  await setSetting(c.env.DB, AUTOPAY_KEY_SETTING, body.key, userId);
   await writeAuditLog(c.env.DB, {
     userId,
     action: 'UPDATE_SETTINGS',
     targetType: 'settings',
     targetId: 'autopay',
     ip: c.get('clientIp'),
-    metadata: { key_changed: Boolean(body.key), metric: body.metric },
+    metadata: { key_changed: true },
   });
   return c.json({ ok: true });
 });
