@@ -35,6 +35,8 @@ interface PayrollRow {
   commission_rate?: number;
   commissionRate?: number;
   commission: number;
+  kpi_bonus?: number;
+  kpiBonus?: number;
   gross_income?: number;
   grossIncome?: number;
   insurance_base?: number;
@@ -125,6 +127,12 @@ function EmployeePayrollView() {
                   <dt className="text-muted">Hoa hồng</dt>
                   <dd className="font-medium">{formatVnd(row.commission)}</dd>
                 </div>
+                {(row.kpi_bonus ?? row.kpiBonus ?? 0) > 0 ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Thưởng KPI</dt>
+                    <dd className="font-medium">{formatVnd(row.kpi_bonus ?? row.kpiBonus ?? 0)}</dd>
+                  </div>
+                ) : null}
                 <div className="flex justify-between gap-3 border-t border-line pt-2 dark:border-brand-800">
                   <dt className="font-medium">Thực nhận (ước tính)</dt>
                   <dd className="text-lg font-semibold">
@@ -286,6 +294,7 @@ function AdminPayrollPage() {
                 <th className="px-2 py-2">Lương hưởng</th>
                 <th className="px-2 py-2">DT</th>
                 <th className="px-2 py-2">HH</th>
+                <th className="px-2 py-2">KPI</th>
                 <th className="px-2 py-2">BHXH</th>
                 <th className="px-2 py-2">Thực nhận</th>
                 <th className="px-2 py-2">TT</th>
@@ -315,6 +324,7 @@ function AdminPayrollPage() {
                   </td>
                   <td className="px-2 py-2 whitespace-nowrap">{formatVnd(row.revenue)}</td>
                   <td className="px-2 py-2 whitespace-nowrap">{formatVnd(row.commission)}</td>
+                  <td className="px-2 py-2 whitespace-nowrap">{formatVnd(row.kpi_bonus ?? row.kpiBonus ?? 0)}</td>
                   <td className="px-2 py-2 whitespace-nowrap">
                     {formatVnd(n(row, 'social_insurance', 'socialInsurance'))}
                   </td>

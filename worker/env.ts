@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   ASSETS?: Fetcher;
+  /** Service binding tới API Worker của TwoDigital AutoPay (lấy doanh thu theo nhân viên sale). */
+  AUTOPAY?: Fetcher;
   COMPANY_IP?: string;
   SESSION_SECRET: string;
   SESSION_TTL_HOURS?: string;

@@ -91,8 +91,12 @@ export class PayrollCalculationService {
       paidDays,
       input.standardWorkDays,
     );
-    const commission = this.calculateCommission(input.revenue, input.commissionRate);
-    const grossIncome = this.calculateGrossIncome(baseSalaryPaid, commission);
+    const commission =
+      input.commissionOverride != null
+        ? Math.max(0, input.commissionOverride)
+        : this.calculateCommission(input.revenue, input.commissionRate);
+    const kpiBonus = Math.max(0, input.kpiBonus ?? 0);
+    const grossIncome = this.calculateGrossIncome(baseSalaryPaid, commission) + kpiBonus;
     const socialInsurance = this.calculateSocialInsurance(
       input.insuranceBase,
       input.insuranceRate,
@@ -110,6 +114,7 @@ export class PayrollCalculationService {
       revenue: this.roundVnd(input.revenue),
       commissionRate: input.commissionRate,
       commission: this.roundVnd(commission),
+      kpiBonus: this.roundVnd(kpiBonus),
       grossIncome: this.roundVnd(grossIncome),
       insuranceBase: this.roundVnd(input.insuranceBase),
       insuranceRate: input.insuranceRate,

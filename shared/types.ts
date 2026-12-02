@@ -17,7 +17,8 @@ export type AuditAction =
   | 'CALCULATE_PAYROLL'
   | 'LOCK_PAYROLL'
   | 'UNLOCK_PAYROLL'
-  | 'UPDATE_SETTINGS';
+  | 'UPDATE_SETTINGS'
+  | 'SYNC_AUTOPAY_REVENUE';
 
 export interface User {
   id: string;
@@ -42,6 +43,7 @@ export interface Employee {
   start_date: string | null;
   base_salary: number;
   commission_rate: number;
+  sales_type?: 'NONE' | 'OFFLINE' | 'CTV';
   insurance_rate: number;
   insurance_base: number;
   status: EmployeeStatus;
@@ -136,6 +138,10 @@ export interface PayrollInput {
   insuranceBase: number;
   insuranceRate: number;
   otherDeductions?: number;
+  /** Hoa hồng đã tính theo mốc (nhân viên OFFLINE/CTV). Có thì dùng thay cho revenue × commissionRate. */
+  commissionOverride?: number;
+  /** Thưởng KPI theo mốc, cộng vào tổng thu nhập. */
+  kpiBonus?: number;
 }
 
 export interface PayrollResult {
@@ -149,6 +155,7 @@ export interface PayrollResult {
   revenue: number;
   commissionRate: number;
   commission: number;
+  kpiBonus: number;
   grossIncome: number;
   insuranceBase: number;
   insuranceRate: number;
